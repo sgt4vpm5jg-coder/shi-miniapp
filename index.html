@@ -194,6 +194,10 @@ nav.bottom button{flex:1;width:auto;position:relative}
 .cnote p.cerr{color:#B3261E}
 .cnote p.csub{font-size:14px;line-height:19px;color:var(--ink);font-weight:600;margin:0 0 10px}
 .btn[disabled]{opacity:.55}
+/* 01.12 тест: магазин первым (home=shop). Без вкладки SHI MEDIA, видео сверху магазина, «О нас» шторкой */
+.plabel{font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--grey);opacity:.8;padding:0 12px 10px 0;white-space:nowrap;border-right:1px solid var(--line)}
+.hero.sh{height:52vh;min-height:320px;max-height:470px}
+.about-sub{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--grey);margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -262,6 +266,10 @@ const BOT=cfg.botUsername||'shi_media_bot';
 let deskForce=false; try{ deskForce=new URLSearchParams(location.search).get('desk')==='1'; }catch(e){}
 const desk=()=>deskForce||S.settings.desk_on==='1';
 const inTg=()=>!!(tg&&tg.initData);
+// 01.12: «магазин первым». Включается настройкой home = shop, для проверки ссылкой ?home=shop (?home=media показывает старый вид)
+let homeForce=''; try{ homeForce=new URLSearchParams(location.search).get('home')||''; }catch(e){}
+const shopFirst=()=>homeForce==='shop'||(homeForce!=='media'&&S.settings.home==='shop');
+const HOME=()=>shopFirst()?'shop':'media';
 function loadCart(){ try{ const a=JSON.parse(localStorage.getItem('shi_cart')||'[]'); if(Array.isArray(a)) S.cart=a.filter(x=>x&&typeof x.id==='string').map(x=>({id:x.id,qty:Math.min(20,Math.max(1,Math.floor(+x.qty||1)))})).slice(0,30); }catch(e){} }
 function saveCart(){ try{ localStorage.setItem('shi_cart',JSON.stringify(S.cart)); }catch(e){} }
 const cartRows=()=>S.cart.map(c=>({c,p:S.products.find(p=>String(p.id)===c.id)})).filter(x=>x.p);
@@ -290,17 +298,18 @@ window.SHI={writeTo,writeUser,openLink,sound,chat:openChat,go:h=>{location.hash=
 const SECTIONS=[['media','SHI MEDIA'],['shop','SHI SHOP'],['buyer','SHI BUYER'],['partners','SHI PARTNERS']];
 function chrome(route){
   const sec=route.sec;
-  document.getElementById('tabs').innerHTML=SECTIONS.map(([k,l])=>`<button class="tab ${sec===k?'on':''}" onclick="SHI.go('#/${k}')">${l}</button>`).join('');
+  const sf=shopFirst();
+  document.getElementById('tabs').innerHTML=(sf?'<span class="plabel">SHI PROJECTS</span>':'')+SECTIONS.filter(x=>!sf||x[0]!=='media').map(([k,l])=>`<button class="tab ${sec===k?'on':''}" onclick="SHI.go('#/${k}')">${l}</button>`).join('');
   const deep=['product','about','search','help'].includes(route.view);
   const bb=document.getElementById('btnBack'); bb.style.visibility=deep?'visible':'hidden'; bb.onclick=()=>history.length>1?history.back():SHI.go('#/'+sec);
   if(tg&&tg.BackButton){ try{ deep?tg.BackButton.show():tg.BackButton.hide(); tg.BackButton.offClick&&tg.BackButton.offClick(back); tg.BackButton.onClick(back);}catch(e){} }
-  const nav=document.getElementById('nav'); const onNav=route.view==='product'?'':route.view==='help'?'chat':route.view==='cart'?'bag':(sec==='shop'?'grid':'home');
+  const nav=document.getElementById('nav'); const onNav=route.view==='product'?'':route.view==='help'?'chat':route.view==='cart'?'bag':(sec==='shop'&&!sf?'grid':'home');
   nav.style.display=route.view==='product'?'none':'flex';
-  const items=[['Главная','home',"SHI.go('#/media')"],['Каталог','grid',"SHI.go('#/shop')"]]; if(desk()) items.push(['Корзина','bag',"SHI.go('#/cart')"]); items.push(['Написать','chat',"SHI.go('#/help')"]);
+  const items=[['Главная','home',sf?"SHI.home()":"SHI.go('#/media')"],['Каталог','grid',sf?"SHI.catalog()":"SHI.go('#/shop')"]]; if(desk()) items.push(['Корзина','bag',"SHI.go('#/cart')"]); items.push(['Написать','chat',"SHI.go('#/help')"]);
   const cn=desk()?cartCount():0;
   nav.innerHTML=items.map(([l,i,a])=>`<button class="${onNav===i?'on':''}" onclick="${a}">${ic[i](onNav===i?'#1A1715':'#8F8A82')}${l.toUpperCase()}${i==='bag'&&cn?`<i class="bdg">${cn}</i>`:''}</button>`).join('');
 }
-function back(){ history.length>1?history.back():SHI.go('#/media'); }
+function back(){ history.length>1?history.back():SHI.go('#/'+HOME()); }
 function media(b,cls){ if(!b||!b.media_url) return ''; return b.media_type==='video'
   ? `<video class="${cls||''}" src="${esc(b.media_url)}" ${b.poster_url?`poster="${esc(b.poster_url)}"`:''} autoplay muted loop playsinline preload="metadata"></video><button class="snd" aria-label="Звук" onclick="SHI.sound(this)">${sndIc(true)}</button>`
   : `<img class="${cls||''}" src="${esc(b.media_url)}" alt="">`; }
@@ -330,25 +339,41 @@ function vPage(key){
 function tile(p){ const ph=(p.photos||[])[0];
   return `<button class="tile" onclick="SHI.go(${js('#/p/'+p.id)})"><div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:''}>${p.is_limited?'<span class="tag">ЛИМИТКА</span>':''}</div>
    <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc(priceOf(p))}</span></button>`; }
-const ORDER=['Макияж','Уход','K-beauty','Волосы','Тело','Парфюм','Аксессуары','Наборы']; const rank=c=>{const i=ORDER.indexOf(c);return i<0?99:i;};
+const ORDER=['Макияж','Уход','K-beauty','Волосы','Тело','Парфюм','Аксессуары','Наборы']; const ORDER2=['Макияж','Парфюм','K-beauty','Уход','Волосы','Тело','Аксессуары','Наборы'];
+const rank=c=>{const i=(shopFirst()?ORDER2:ORDER).indexOf(c);return i<0?99:i;};
+const newIds=()=>new Set(S.products.slice(0,12).map(p=>p.id)); // «Новинки»: 12 последних добавленных
 const chev='<svg viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function catTree(){ const m={}; S.products.forEach(p=>{ if(!p.category) return; const c=m[p.category]||(m[p.category]={n:0,subs:{}}); c.n++; if(p.subcategory) c.subs[p.subcategory]=(c.subs[p.subcategory]||0)+1; });
   return Object.keys(m).sort((a,b)=>rank(a)-rank(b)).map(k=>({name:k,n:m[k].n,subs:Object.entries(m[k].subs).sort((a,b)=>b[1]-a[1])})); }
 function brandList(){ const m={}; S.products.forEach(p=>{ if(p.brand) m[p.brand]=(m[p.brand]||0)+1; }); return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],'ru',{sensitivity:'base'})); }
-function filtered(){ const f=S.filter; return S.products.filter(p=>f.cat==='Все'||(f.cat==='Лимитки'?p.is_limited:p.category===f.cat)).filter(p=>!f.sub||p.subcategory===f.sub).filter(p=>!f.brand||p.brand===f.brand); }
+function filtered(){ const f=S.filter; const nw=f.cat==='Новинки'?newIds():null;
+  let l=S.products.filter(p=>f.cat==='Все'||(f.cat==='Лимитки'?p.is_limited:nw?nw.has(p.id):p.category===f.cat)).filter(p=>!f.sub||p.subcategory===f.sub).filter(p=>!f.brand||p.brand===f.brand);
+  // магазин первым: во «Всех товарах» сначала лимитки, парфюм в конце, остальное в прежнем порядке
+  if(shopFirst()&&f.cat==='Все') l=l.map((p,i)=>[p,i]).sort((a,b)=>((+!!b[0].is_limited)-(+!!a[0].is_limited))||((+(a[0].category==='Парфюм'))-(+(b[0].category==='Парфюм')))||(a[1]-b[1])).map(x=>x[0]);
+  return l; }
 function vShop(){
   const f=S.filter; const list=filtered();
   const catLabel=f.cat==='Все'?'Категории':(f.sub?f.cat+' · '+f.sub:f.cat);
   const promos=bannersOf('shop').map(b=>`<div class="promo" style="background-image:url('${esc(b.media_url)}')" ${b.link?`onclick="SHI.openLink(${js(b.link)})"`:''}><div><b>${esc(b.title||'')}</b>${b.subtitle?`<small>${esc(b.subtitle)}</small>`:''}</div></div>`).join('');
   const chips=[]; if(f.cat!=='Все') chips.push(`<button class="fchip" onclick="SHI.pick('Все')">${esc(catLabel)} <b>✕</b></button>`); if(f.brand) chips.push(`<button class="fchip" onclick="SHI.brand(null)">${esc(f.brand)} <b>✕</b></button>`);
   if(chips.length>1) chips.push(`<button class="fchip reset" onclick="SHI.resetAll()">Сбросить всё</button>`);
-  return `${promos?`<div class="promos">${promos}</div>`:''}
+  const sf=shopFirst(), clean=f.cat==='Все'&&!f.brand;
+  return `${sf&&clean?shopHero():''}${promos&&!sf?`<div class="promos">${promos}</div>`:''}
    <div class="navbar"><button class="nbtn ${f.cat!=='Все'?'on':''}" onclick="SHI.sheet('cats')"><span>${esc(catLabel)}</span>${chev}</button>
     <button class="nbtn ${f.brand?'on':''}" onclick="SHI.sheet('brands')"><span>${esc(f.brand||'Бренды А–Я')}</span>${chev}</button></div>
    ${chips.length?`<div class="fchips">${chips.join('')}</div>`:''}
    <div class="head-row"><b>КАТАЛОГ</b><span>${list.length} ${plural(list.length)}</span></div>
    ${list.length?`<div class="grid">${list.map(tile).join('')}</div>`:`<div class="empty">Здесь пока пусто<br><br><button class="btn line" onclick="SHI.resetAll()">Показать все товары</button></div>`}`;
 }
+function shopHero(){ const b=bannersOf('media')[0]||{}; if(!b.media_url) return '';
+  return `<section class="hero sh">${media(b)}<div class="shade"></div><div class="txt"><span class="mono" style="font-size:10px;letter-spacing:.1em">INDEPENDENT BEAUTY MEDIA</span>${b.subtitle?`<p>${esc(b.subtitle)}</p>`:''}<div class="row"><button class="btn lw" onclick="SHI.about()">${esc(b.button_text||'О НАС')}</button></div></div></section>`; }
+// «О нас» шторкой поверх магазина: закрывается крестиком, уходить со страницы не нужно
+function aboutSheet(){ const p=S.pages.media||{}; closeSheet();
+  const bg=document.createElement('div'); bg.className='sheet-bg'; bg.id='sheetBg'; bg.onclick=closeSheet;
+  const s=document.createElement('div'); s.className='sheet'; s.id='sheet';
+  const btns=(p.buttons||[]).filter(x=>x.url).map((x,i)=>`<button class="btn ${i?'line':''}" onclick="SHI.openLink(${js(x.url)})">${esc(x.label||'ОТКРЫТЬ')}</button>`).join('');
+  s.innerHTML=`<div class="sh-head"><b>${esc((p.title||'О НАС').toUpperCase())}</b><button aria-label="Закрыть" onclick="SHI.close()">×</button></div><div class="sh-body"><div class="cdesc">${p.subtitle?`<span class="about-sub">${esc(p.subtitle)}</span>`:''}${esc(p.body||'')}</div>${btns?`<div class="cact row">${btns}</div>`:''}</div>`;
+  document.body.append(bg,s); document.body.style.overflow='hidden'; requestAnimationFrame(()=>{bg.classList.add('open');s.classList.add('open');}); }
 function plural(n){const a=n%10,b=n%100;return a===1&&b!==11?'товар':a>=2&&a<=4&&(b<12||b>14)?'товара':'товаров';}
 function closeSheet(){ const s=document.getElementById('sheet'), bg=document.getElementById('sheetBg'); if(!s) return; s.classList.remove('open'); bg.classList.remove('open'); setTimeout(()=>{s.remove();bg.remove();},220); document.body.style.overflow=''; }
 function cardInfo(i){ const p=S.curPage||{}; const c=(p.cards||[])[i]; if(!c) return; closeSheet();
@@ -364,12 +389,14 @@ function openSheet(kind){ closeSheet(); const f=S.filter;
     // 23.11 20:20 по её правке: без точки, без цифр и стрелок; выбранное жирным с подчёркиванием, раскрытие плюсом
     const row=(on,cls,click,label,extra='')=>`<button class="srow ${cls} ${on?'on':''}" onclick="${click}"><span class="lb">${label}</span>${extra}</button>`;
     const rows=[row(f.cat==='Все','',"SHI.pick('Все')",'Все товары')];
+    const lim0=S.products.some(p=>p.is_limited);
+    if(shopFirst()){ rows.push(row(f.cat==='Новинки','',"SHI.pick('Новинки')",'Новинки')); if(lim0) rows.push(row(f.cat==='Лимитки','',"SHI.pick('Лимитки')",'Лимитки')); }
     catTree().forEach((c,i)=>{ const on=f.cat===c.name;
       if(c.subs.length>1){ rows.push(`<button class="srow ${on?'exp on':''}" onclick="SHI.toggle(${i})" id="cr${i}"><span class="lb">${esc(c.name)}</span><i class="pm" aria-hidden="true"></i></button>`);
         rows.push(`<div id="cs${i}" style="display:${on?'block':'none'}">${row(on&&!f.sub,'sub',`SHI.pick(${js(c.name)})`,'Смотреть всё')}${c.subs.map(([sb])=>row(on&&f.sub===sb,'sub',`SHI.pick(${js(c.name)},${js(sb)})`,esc(sb))).join('')}</div>`);
       } else rows.push(row(on,'',`SHI.pick(${js(c.name)})`,esc(c.name)));
     });
-    const lim=S.products.filter(p=>p.is_limited).length; if(lim) rows.push(row(f.cat==='Лимитки','',"SHI.pick('Лимитки')",'Лимитки'));
+    if(lim0&&!shopFirst()) rows.push(row(f.cat==='Лимитки','',"SHI.pick('Лимитки')",'Лимитки'));
     body=rows.join('');
   } else { title='БРЕНДЫ А–Я';
     search=`<div class="sh-search"><input id="bq" placeholder="Найти бренд" autocomplete="off"></div>`;
@@ -384,7 +411,9 @@ function openSheet(kind){ closeSheet(); const f=S.filter;
   document.body.append(bg,s); document.body.style.overflow='hidden'; requestAnimationFrame(()=>{bg.classList.add('open');s.classList.add('open');});
   const q=document.getElementById('bq'); if(q) q.oninput=()=>{ const v=q.value.trim().toLowerCase(); s.querySelectorAll('.srow[data-b]').forEach(r=>{ r.style.display=!v||r.dataset.b.includes(v)||r.dataset.b===''&&!v?'':'none'; }); s.querySelectorAll('.letter').forEach(l=>{ let n=l.nextElementSibling, vis=false; while(n&&!n.classList.contains('letter')){ if(n.style.display!=='none') vis=true; n=n.nextElementSibling; } l.style.display=vis?'':'none'; }); };
 }
-SHI.sheet=openSheet; SHI.close=closeSheet; SHI.cardInfo=cardInfo;
+SHI.sheet=openSheet; SHI.close=closeSheet; SHI.cardInfo=cardInfo; SHI.about=aboutSheet;
+SHI.home=()=>{ S.filter={cat:'Все',sub:null,brand:null}; closeSheet(); if(parse().view==='shop'){ render(); } else SHI.go('#/shop'); };
+SHI.catalog=()=>{ if(parse().view==='shop') openSheet('cats'); else { SHI.go('#/shop'); setTimeout(()=>openSheet('cats'),80); } };
 SHI.toggle=i=>{ const d=document.getElementById('cs'+i), r=document.getElementById('cr'+i); const open=d.style.display==='none'; d.style.display=open?'block':'none'; r.classList.toggle('exp',open); };
 SHI.pick=(c,s)=>{ S.filter.cat=c; S.filter.sub=s||null; if(S.filter.brand&&!filtered().length) S.filter.brand=null; closeSheet(); render(); };
 SHI.brand=b=>{ S.filter.brand=b||null; if(b&&!filtered().length){ S.filter.cat='Все'; S.filter.sub=null; } closeSheet(); render(); };
@@ -460,19 +489,20 @@ function vSearch(){
   return `<div class="search"><input id="q" placeholder="Бренд или товар" value="${esc(S.q)}" autocomplete="off"></div>
    ${q?(list.length?`<div class="head-row"><b>НАЙДЕНО</b><span>${list.length}</span></div><div class="grid">${list.map(tile).join('')}</div>`:'<div class="empty">Ничего не нашли</div>'):''}`;
 }
-function parse(){ const h=(location.hash||'#/media').slice(2).split('/');
+function parse(){ const sf=shopFirst(); const h=(/^#\//.test(location.hash)?location.hash:'#/'+HOME()).slice(2).split('/');
   if(h[0]==='p') return {sec:'shop',view:'product',id:decodeURIComponent(h[1]||'')};
   if(h[0]==='search') return {sec:'shop',view:'search'};
-  if(h[0]==='help') return {sec:'media',view:'help'};
+  if(h[0]==='help') return {sec:sf?'':'media',view:'help'};
   if(h[0]==='cart') return {sec:'shop',view:'cart'};
-  if(h[0]==='media'&&h[1]==='about') return {sec:'media',view:'about'};
-  const sec=SECTIONS.some(s=>s[0]===h[0])?h[0]:'media'; return {sec,view:sec}; }
+  if(h[0]==='media'&&h[1]==='about') return sf?{sec:'shop',view:'shop',about:true}:{sec:'media',view:'about'};
+  let sec=SECTIONS.some(s=>s[0]===h[0])?h[0]:HOME(); if(sf&&sec==='media') sec='shop'; return {sec,view:sec}; }
 function render(keep){
   const r=parse(); chrome(r); const app=document.getElementById('app');
   app.innerHTML= r.view==='media'?vMedia(): r.view==='about'?vPage('media'): r.view==='shop'?vShop(): r.view==='cart'?(desk()?vCart():vShop()): r.view==='product'?vProduct(r.id): r.view==='search'?vSearch(): r.view==='help'?vHelp(): vPage(r.view);
   if(r.view==='cart'){ const n=document.getElementById('note'); if(n) n.oninput=()=>{ S.note=n.value; }; if(keep===true) return; }
   if(r.view==='search'){ const i=document.getElementById('q'); i.focus(); i.oninput=()=>{S.q=i.value; const pos=i.selectionStart; render(); const n=document.getElementById('q'); n.setSelectionRange(pos,pos);}; }
   if(r.view!=='search') window.scrollTo(0,0);
+  if(r.about){ try{ history.replaceState(null,'',location.pathname+location.search+'#/shop'); }catch(e){} aboutSheet(); }
 }
 (function initialRoute(){ if(/^#\//.test(location.hash)) return; let s=null; try{ s=new URLSearchParams(location.search).get('s'); }catch(e){}
   if(!s&&tg&&tg.initDataUnsafe) s=tg.initDataUnsafe.start_param; const ok=['media','shop','buyer','partners','about','help'];
