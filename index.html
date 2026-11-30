@@ -99,6 +99,15 @@ header.top{position:sticky;top:0;z-index:20;background:var(--white)}
 .tile .nm{font-size:12px;line-height:16px;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tile .pr{font-size:13px;font-weight:700}
 .tile.qt{gap:0}
+.tile .tl{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tile .ph.m{overflow:hidden}
+.ph .sw{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.ph .sw::-webkit-scrollbar{display:none}
+.ph .sw img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always;-webkit-user-drag:none;user-select:none}
+.ph .tag{z-index:1}
+.ph .dots{position:absolute;left:0;right:0;bottom:7px;display:flex;justify-content:center;gap:4px;pointer-events:none;z-index:1}
+.ph .dots i{width:5px;height:5px;border-radius:3px;background:rgba(26,23,21,.22)}
+.ph .dots i.on{background:var(--ink)}
 .tile .tl{display:flex;flex-direction:column;gap:4px;text-align:left;width:100%}
 .tq{display:flex;gap:6px;margin-top:auto;padding-top:10px}
 .tq .tqa{flex:1;min-width:0;height:34px;border-radius:17px;background:var(--ink);color:#fff;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
@@ -348,10 +357,16 @@ function tile(p){ const ph=(p.photos||[])[0];
 // Карточка в сетке с кнопками «В корзину» и «Спросить»: класть товар, не заходя в карточку
 function qBtn(id){ const c=S.cart.find(x=>x.id===id);
   return c?`<button class="tqa in" data-q="${esc(id)}" onclick="SHI.go('#/cart')">В КОРЗИНЕ · ${c.qty}</button>`:`<button class="tqa" data-q="${esc(id)}" onclick="SHI.qadd(${js(id)})">В КОРЗИНУ</button>`; }
-function gtile(p){ if(!desk()) return tile(p); const ph=(p.photos||[])[0], id=String(p.id);
-  return `<div class="tile qt"><button class="tl" onclick="SHI.go(${js('#/p/'+p.id)})"><div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:''}>${p.is_limited?'<span class="tag">ЛИМИТКА</span>':''}</div>
-   <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc(priceOf(p))}</span></button>
-   <div class="tq">${qBtn(id)}<button class="tqq" aria-label="Спросить о товаре" onclick="SHI.ask(${js(id)})">${ic.chat('#1A1715')}</button></div></div>`; }
+// Фото в карточке листаются свайпом, как на маркетплейсах (до 6 фото, точки снизу); тап по карточке открывает товар
+function swPh(p){ const ph=(p.photos||[]).filter(Boolean).slice(0,6);
+  const imgs=ph.map((u,k)=>`<img src="${esc(u)}" alt="" draggable="false" ${k?'loading="lazy" ':''}decoding="async">`).join('');
+  return `<div class="ph m"><div class="sw">${imgs}</div>${p.is_limited?'<span class="tag">ЛИМИТКА</span>':''}${ph.length>1?`<div class="dots">${ph.map((_,k)=>`<i class="${k?'':'on'}"></i>`).join('')}</div>`:''}</div>`; }
+function gtile(p){ const id=String(p.id), d=desk();
+  return `<div class="tile qt"><div class="tl" role="link" tabindex="0" onclick="SHI.go(${js('#/p/'+p.id)})">${swPh(p)}
+   <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc(priceOf(p))}</span></div>
+   ${d?`<div class="tq">${qBtn(id)}<button class="tqq" aria-label="Спросить о товаре" onclick="SHI.ask(${js(id)})">${ic.chat('#1A1715')}</button></div>`:''}</div>`; }
+document.addEventListener('scroll',e=>{ const t=e.target; if(!t||!t.classList||!t.classList.contains('sw')) return;
+  const k=Math.round(t.scrollLeft/(t.clientWidth||1)), d=t.parentNode.querySelector('.dots'); if(d) [...d.children].forEach((x,n)=>x.classList.toggle('on',n===k)); },true);
 const ORDER=['Макияж','Уход','K-beauty','Волосы','Тело','Парфюм','Аксессуары','Наборы']; const ORDER2=['Макияж','Парфюм','K-beauty','Уход','Волосы','Тело','Аксессуары','Наборы'];
 const rank=c=>{const i=(shopFirst()?ORDER2:ORDER).indexOf(c);return i<0?99:i;};
 const newIds=()=>new Set(S.products.slice(0,12).map(p=>p.id)); // «Новинки»: 12 последних добавленных
