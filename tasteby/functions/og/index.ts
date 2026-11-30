@@ -45,12 +45,12 @@ async function resolvesPublic(host: string): Promise<boolean> {
   } catch { return true; } // если DNS недоступен в среде, полагаемся на проверку имени
 }
 // Запрос с ручными переадресациями (каждая проверяется), тайм-аутом и лимитом размера
-async function safeFetch(start: string, accept: string, maxBytes: number): Promise<{ url: URL; type: string; body: Uint8Array; cut: boolean } | null> {
+async function safeFetch(start: string, accept: string, maxBytes: number, ms = 7000): Promise<{ url: URL; type: string; body: Uint8Array; cut: boolean } | null> {
   let cur = checkUrl(start);
   for (let hop = 0; cur && hop < 4; hop++) {
     if (!(await resolvesPublic(cur.hostname))) return null;
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 7000);
+    const t = setTimeout(() => ctl.abort(), ms);
     let r: Response;
     try {
       r = await fetch(cur.href, { redirect: "manual", signal: ctl.signal, headers: { "user-agent": UA, accept, "accept-language": "ru,en;q=0.8" } });
@@ -109,7 +109,9 @@ Deno.serve(async (req) => {
   const link = checkUrl(String(b?.url ?? "").trim());
   if (!link) return json(req, { ok: false, error: "Проверьте ссылку: нужна полная ссылка на товар" });
 
-  const page = await safeFetch(link.href, "text/html,application/xhtml+xml", 900_000);
+  const t0 = Date.now();
+  const page = await safeFetch(link.href, "text/html,application/xhtml+xml", 900_000, 9000);
+  const log: Record<string, unknown> = { host: link.hostname, page: page ? { type: page.type.slice(0, 30), bytes: page.body.length, cut: page.cut } : null, page_ms: Date.now() - t0 };
   const out: Record<string, string> = { shop: shopName(link.hostname), title: "", image: "", photo_url: "" };
   if (page && page.type.includes("html")) {
     const html = new TextDecoder().decode(page.body);
@@ -122,15 +124,19 @@ Deno.serve(async (req) => {
   out.title = out.title.slice(0, 120);
   // Фото копируем в папку автора
   if (out.image) {
-    const pic = await safeFetch(out.image, "image/avif,image/webp,image/jpeg,image/png,image/*", 5_000_000);
+    const t1 = Date.now();
+    const pic = await safeFetch(out.image, "image/avif,image/webp,image/jpeg,image/png,image/*", 5_000_000, 10000);
+    log.pic = pic ? { type: pic.type.slice(0, 30), bytes: pic.body.length, cut: pic.cut } : null; log.pic_ms = Date.now() - t1;
     const ext = pic?.type.includes("png") ? "png" : pic?.type.includes("webp") ? "webp" : pic?.type.includes("jpeg") || pic?.type.includes("jpg") ? "jpg" : "";
     if (pic && ext && !pic.cut && pic.body.length > 1000) {
       const path = `${user.id}/og-${crypto.randomUUID()}.${ext}`;
       const up = await fetch(`${URL_}/storage/v1/object/tb-media/${path}`, {
         method: "POST", headers: { apikey: SERVICE, authorization: `Bearer ${SERVICE}`, "content-type": `image/${ext === "jpg" ? "jpeg" : ext}`, "x-upsert": "false" }, body: pic.body,
       });
+      log.upload = up.status;
       if (up.ok) out.photo_url = `${URL_}/storage/v1/object/public/tb-media/${path}`;
     }
   }
-  return json(req, { ok: true, ...out, found: !!(out.title || out.photo_url) });
+  console.log("og", JSON.stringify({ ...log, title: !!out.title, image: !!out.image, photo: !!out.photo_url }));
+  return json(req, { ok: true, ...out, found: !!(out.title || out.photo_url || out.image) });
 });

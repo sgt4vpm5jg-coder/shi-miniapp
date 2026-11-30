@@ -167,6 +167,7 @@ TB.init({ noFooter: true });
       if (r.title && !f.title.value) f.title.value = r.title;
       if (r.shop && !f.shop.value) f.shop.value = r.shop;
       if (r.photo_url) { x.photo_url = r.photo_url; setPhoto(f); }
+      else if (r.image && /^https:\/\//i.test(r.image) && !x.photo_url) { x.photo_url = r.image; setPhoto(f); } // не смогли скопировать: берём фото с сайта магазина
       hint.textContent = r.found ? "Готово. Проверьте название, его можно сократить." : "Магазин не отдал данные, заполните название и фото вручную.";
       if (!f.shop.value) f.shop.value = domainShop(x.url);
       sync();
