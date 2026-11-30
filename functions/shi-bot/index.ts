@@ -15,6 +15,10 @@ const ORIGINS = ["https://sgt4vpm5jg-coder.github.io"];
 // 26.11: обложка с цветком по её макету вместо кадра с девушкой
 const COVER = APP + "media/bot/shi_bot_banner_1280x720.jpg";
 const BOT_ID = Number(TOKEN.split(":")[0] || 0);
+// 01.12: направления заявок. Метка в сообщении (по нажатию в группе видны все такие заявки) и значок в названии ветки.
+type Src = "shop" | "buyer" | "vip" | "other";
+const TAG: Record<Src, string> = { shop: "#магазин", buyer: "#байер", vip: "#vip", other: "#вопрос" };
+const ICON: Record<Src | "direct", string> = { shop: "🛍", buyer: "✈️", vip: "💎", other: "💬", direct: "💬" };
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -70,9 +74,10 @@ const userName = (u: TgUser) => (`${u.first_name || ""} ${u.last_name || ""}`.tr
 const userLink = (u: TgUser) => `<a href="tg://user?id=${u.id}">${esc(userName(u))}</a>${u.username ? " @" + esc(u.username) : ""}`;
 
 // Ветка клиента: берём готовую или создаём. Если две заявки пришли разом, лишняя ветка удаляется.
-async function ensureTopic(chat: number, u: TgUser, c: Client): Promise<number | null> {
+const topicName = (u: TgUser, src: Src | "direct") => (ICON[src] + " " + userName(u) + (u.username ? " @" + u.username : "")).slice(0, 120);
+async function ensureTopic(chat: number, u: TgUser, c: Client, src: Src | "direct" = "direct"): Promise<number | null> {
   if (c.topic_id) return c.topic_id;
-  const name = (userName(u) + (u.username ? " @" + u.username : "")).slice(0, 120);
+  const name = topicName(u, src);
   const t = await tg("createForumTopic", { chat_id: chat, name });
   const id = Number(t?.result?.message_thread_id || 0);
   if (!t.ok || !id) { console.log("desk topic fail", String(t.description || "").slice(0, 120)); return null; }
@@ -93,7 +98,7 @@ const threadGone = (d: unknown) => /thread not found|topic_deleted|topic_closed|
 // Отправка в ветку клиента. Если ветку удалили, создаём новую и повторяем один раз.
 // Перед отправкой проверяем, что ветка жива: в удалённую ветку Telegram молча кладёт сообщение в общий раздел.
 // Заодно закрытая менеджером ветка открывается заново, когда клиент пишет снова.
-async function toTopic(chat: number, u: TgUser, c: Client, send: (thread: number) => Promise<{ ok: boolean; description?: string }>) {
+async function toTopic(chat: number, u: TgUser, c: Client, send: (thread: number) => Promise<{ ok: boolean; description?: string }>, src: Src | "direct" = "direct") {
   if (c.topic_id) {
     const probe = await tg("reopenForumTopic", { chat_id: chat, message_thread_id: c.topic_id });
     const d = String(probe.description || "");
@@ -106,7 +111,7 @@ async function toTopic(chat: number, u: TgUser, c: Client, send: (thread: number
     }
   }
   for (let i = 0; i < 2; i++) {
-    const thread = await ensureTopic(chat, u, c);
+    const thread = await ensureTopic(chat, u, c, src);
     if (!thread) return { ok: false, description: "no topic" };
     const r = await send(thread);
     if (r.ok) return r;
@@ -155,6 +160,7 @@ async function handleOrder(req: Request, json: (o: unknown, s?: number) => Respo
   const chat = await deskChatId();
   if (!chat) return json({ ok: false, error: "off" }, 503);
   const kind = body.kind === "ask" ? "ask" : body.kind === "note" ? "note" : "order";
+  const src: Src = kind !== "note" ? "shop" : (["buyer", "vip"].includes(body.src) ? body.src : "other");
   const comment = String(body.comment || "").trim().slice(0, 1000);
   const seen = new Set<string>();
   const items: Item[] = [];
@@ -190,7 +196,8 @@ async function handleOrder(req: Request, json: (o: unknown, s?: number) => Respo
   });
   const sum = kind === "order" ? `\n<b>Итого: ${rub(total)}</b>${byRequest ? " + позиции по запросу" : ""}` : "";
   const note = comment ? `\n\n💬 ${esc(comment)}` : "";
-  const head = kind === "order" ? "🛍 <b>Заказ из приложения</b>" : kind === "ask" ? "❓ <b>Вопрос о товаре</b>" : "✉️ <b>Сообщение из приложения</b>";
+  const head = (kind === "order" ? "🛍 <b>Заказ из приложения</b>" : kind === "ask" ? "❓ <b>Вопрос о товаре</b>"
+    : src === "vip" ? "💎 <b>Заявка SHI BUYER VIP</b>" : src === "buyer" ? "✈️ <b>Заявка SHI BUYER</b>" : "✉️ <b>Сообщение из приложения</b>") + " " + TAG[src];
   const topicText = kind === "note" ? `${head}\n${esc(comment)}` : `${head}\n${lines.join("\n")}${sum}${note}`;
   const pmHead = kind === "order" ? "<b>Заказ принят</b> ✨" : kind === "ask" ? "<b>Вопрос передали менеджеру SHI</b> ✨" : "<b>Сообщение передали менеджеру SHI</b> ✨";
   const pmBody = kind === "note" ? esc(comment) : `${lines.join("\n")}${sum}${note}`;
@@ -198,7 +205,9 @@ async function handleOrder(req: Request, json: (o: unknown, s?: number) => Respo
   const sent = await toTopic(chat, u, c, (thread) => tg("sendMessage", {
     chat_id: chat, message_thread_id: thread, parse_mode: "HTML", link_preview_options: { is_disabled: true },
     text: topicText,
-  }));
+  }), src);
+  // VIP-заявка от клиента, у которого ветка уже была: значок ветки меняем на 💎, чтобы VIP было видно в списке
+  if (sent.ok && src === "vip" && c.topic_id) await tg("editForumTopic", { chat_id: chat, message_thread_id: c.topic_id, name: topicName(u, "vip") });
   if (!sent.ok) { console.log("desk order fail", String(sent.description || "").slice(0, 120)); return json({ ok: false, error: "send" }, 502); }
   // Дальше три дела разом: отметка в базе, фото товаров в ветку (первое фото каждого, до 10) и подтверждение клиенту.
   const photos = rows.map((r) => (r.p.photos || [])[0]).filter((x) => /^https:\/\//.test(String(x || ""))).slice(0, 10);
@@ -291,8 +300,8 @@ Deno.serve(async (req) => {
       if (!r.ok) await tg("sendMessage", { chat_id: m.chat.id, text: caption, parse_mode: "HTML", reply_markup: kb });
       return new Response("ok");
     }
-    if (text === "/desk_test") { // проверка корзины до включения для всех
-      await tg("sendMessage", { chat_id: m.chat.id, text: "Тест корзины", reply_markup: { inline_keyboard: [[{ text: "Открыть с корзиной", web_app: { url: `${APP}?desk=1` } }]] } });
+    if (text === "/desk_test") { // проверка нового вида «магазин первым» до включения для всех
+      await tg("sendMessage", { chat_id: m.chat.id, text: "Новый вид SHI (тест)", reply_markup: { inline_keyboard: [[{ text: "Открыть", web_app: { url: `${APP}?home=shop` } }]] } });
       return new Response("ok");
     }
     // Приёмная: любое сообщение клиента уходит в его ветку рабочей группы.

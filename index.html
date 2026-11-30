@@ -261,7 +261,7 @@ const contactUser=()=> (S.settings.contact_username||cfg.contactUsername||'').re
 function openLink(url){ if(!url) return; if(tg&&/^https:\/\/t\.me\//.test(url)&&tg.openTelegramLink) tg.openTelegramLink(url); else if(tg&&tg.openLink) tg.openLink(url); else window.open(url,'_blank'); }
 function writeDirect(text){ const u=contactUser(); if(!u) return; openLink(`https://t.me/${u}${text?'?text='+encodeURIComponent(text):''}`); }
 // 30.11 приёмная: если включена (desk_on) и приложение открыто в Telegram, сообщение уходит боту SHI и попадает в рабочую группу менеджеров
-function writeTo(text){ if(desk()&&inTg()) return noteSheet({title:'НАПИСАТЬ SHI',kind:'note',text:text||''}); writeDirect(text); }
+function writeTo(text,src){ if(desk()&&inTg()) return noteSheet({title:src==='vip'?'SHI BUYER VIP':src==='buyer'?'SHI BUYER':'НАПИСАТЬ SHI',kind:'note',text:text||'',src:src||'other'}); writeDirect(text); }
 const BOT=cfg.botUsername||'shi_media_bot';
 let deskForce=false; try{ deskForce=new URLSearchParams(location.search).get('desk')==='1'; }catch(e){}
 const desk=()=>deskForce||S.settings.desk_on==='1';
@@ -282,9 +282,9 @@ function errText(e){ return e==='wait'?'Предыдущая заявка тол
 function askWrite(){ return new Promise(res=>{ let done=false; const fin=()=>{ if(!done){ done=true; res(); } };
   try{ const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user; if(u&&u.allows_write_to_pm) return fin();
     if(tg&&tg.requestWriteAccess&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')){ setTimeout(fin,20000); tg.requestWriteAccess(fin); } else fin(); }catch(e){ fin(); } }); }
-async function deskSend(kind,items,comment){
+async function deskSend(kind,items,comment,src){
   await askWrite();
-  const r=await fetch(`${cfg.supabaseUrl}/functions/v1/shi-bot?order=1`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:tg.initData,kind,items,comment})});
+  const r=await fetch(`${cfg.supabaseUrl}/functions/v1/shi-bot?order=1`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:tg.initData,kind,items,comment,src:src||''})});
   return await r.json().catch(()=>({ok:false,error:'net'}));
 }
 function openChat(){ openLink('https://t.me/'+BOT); setTimeout(()=>{ try{ tg&&tg.close&&tg.close(); }catch(e){} },500); }
@@ -331,7 +331,7 @@ function vPage(key){
     ?`<button class="card tilec ${c.dark?'dark':''}" onclick="SHI.cardInfo(${i})"><b>${esc(c.title)}</b><small>ПОДРОБНЕЕ →</small></button>`
     :`<div class="card ${c.dark?'dark':''}"><b>${esc(c.title)}</b><span>${esc(c.text)}</span></div>`).join('');
   const oneCol=(p.cards||[]).some(c=>!c.button&&(c.text||'').length>140);
-  const btns=(p.buttons||[]).map((x,i)=>`<button class="btn ${i?'line':''}" onclick="${x.url?`SHI.openLink(${js(x.url)})`:(key==='partners'&&desk()?`SHI.writeUser(${js(S.settings.editor_username||'shiwithme')},${js('Здравствуйте! Пишу из '+(p.title||'SHI'))})`:`SHI.writeTo(${js('Здравствуйте! Пишу из '+(p.title||'SHI'))})`)}">${esc(x.label||'НАПИСАТЬ')}</button>`).join('');
+  const btns=(p.buttons||[]).map((x,i)=>`<button class="btn ${i?'line':''}" onclick="${x.url?`SHI.openLink(${js(x.url)})`:(key==='partners'&&desk()?`SHI.writeUser(${js(S.settings.editor_username||'shiwithme')},${js('Здравствуйте! Пишу из '+(p.title||'SHI'))})`:`SHI.writeTo(${js('Здравствуйте! Пишу из '+(p.title||'SHI'))},${js(key==='buyer'?'buyer':'other')})`)}">${esc(x.label||'НАПИСАТЬ')}</button>`).join('');
   return `${b?`<div class="banner" ${b.media_type==='image'?`style="background-image:url('${esc(b.media_url)}')"`:''}>${b.media_type==='video'?media(b):''}</div>`:''}
    <section class="page"><h2>${esc(p.title||'')}</h2>${p.subtitle?`<div class="sub">${esc(p.subtitle)}</div>`:''}
    ${p.body?`<div class="body">${esc(p.body)}</div>`:''}${cards?`<div class="cards ${oneCol?'one':''}">${cards}</div>`:''}${btns?`<div class="row" style="margin-top:6px">${btns}</div>`:''}</section>`;
@@ -380,7 +380,8 @@ function cardInfo(i){ const p=S.curPage||{}; const c=(p.cards||[])[i]; if(!c) re
   const bg=document.createElement('div'); bg.className='sheet-bg'; bg.id='sheetBg'; bg.onclick=closeSheet;
   const s=document.createElement('div'); s.className='sheet'; s.id='sheet';
   const msg='Здравствуйте! '+(c.title||p.title||'SHI')+'. '+(c.button||'')+'.';
-  s.innerHTML=`<div class="sh-head"><b>${esc(c.title||'')}</b><button aria-label="Закрыть" onclick="SHI.close()">×</button></div><div class="sh-body"><div class="cdesc">${esc(c.text||'')}</div><div class="cact"><button class="btn full" onclick="SHI.writeTo(${js(msg)})">${esc(c.button||'Написать')}</button></div></div>`;
+  const src=p.key==='buyer'||/BUYER/i.test(c.title||'')?(/VIP/i.test(c.title||'')?'vip':'buyer'):'other';
+  s.innerHTML=`<div class="sh-head"><b>${esc(c.title||'')}</b><button aria-label="Закрыть" onclick="SHI.close()">×</button></div><div class="sh-body"><div class="cdesc">${esc(c.text||'')}</div><div class="cact"><button class="btn full" onclick="SHI.writeTo(${js(msg)},${js(src)})">${esc(c.button||'Написать')}</button></div></div>`;
   document.body.append(bg,s); document.body.style.overflow='hidden'; requestAnimationFrame(()=>{bg.classList.add('open');s.classList.add('open');});
 }
 function openSheet(kind){ closeSheet(); const f=S.filter;
@@ -452,7 +453,7 @@ function noteSheet(o){ closeSheet(); S.req=o;
 SHI.sendNote=async()=>{ const o=S.req, ta=document.getElementById('ntext'), b=document.getElementById('nsend'), er=document.getElementById('nerr'); if(!o||!ta||!b||S.busy) return;
   const text=ta.value.trim(); if(!text){ ta.focus(); return; }
   S.busy=true; b.disabled=true; b.textContent='ОТПРАВЛЯЕМ…'; er.style.display='none';
-  let j; try{ j=await deskSend(o.kind,o.items||[],text); }catch(e){ j={ok:false,error:'net'}; } S.busy=false;
+  let j; try{ j=await deskSend(o.kind,o.items||[],text,o.src); }catch(e){ j={ok:false,error:'net'}; } S.busy=false;
   if(j&&j.ok){ buzz(); const body=document.querySelector('#sheet .sh-body'); if(body) body.innerHTML=`<div class="cdesc"><b>Отправили</b>\n${j.pm?'Ответим вам в чате с ботом SHI.':'Чтобы мы смогли ответить, откройте чат SHI и нажмите «Запустить».'}</div><div class="cact"><button class="btn full" onclick="SHI.chat()">ОТКРЫТЬ ЧАТ SHI</button></div>`; return; }
   if(j&&j.error==='off'){ closeSheet(); writeDirect(o.fallback?o.fallback+'\n\n'+text:text); return; }
   b.disabled=false; b.textContent='ОТПРАВИТЬ'; er.textContent=errText(j&&j.error); er.style.display='block'; };
