@@ -98,6 +98,13 @@ header.top{position:sticky;top:0;z-index:20;background:var(--white)}
 .tile .br{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--grey);text-transform:uppercase}
 .tile .nm{font-size:12px;line-height:16px;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tile .pr{font-size:13px;font-weight:700}
+.tile.qt{gap:0}
+.tile .tl{display:flex;flex-direction:column;gap:4px;text-align:left;width:100%}
+.tq{display:flex;gap:6px;margin-top:auto;padding-top:10px}
+.tq .tqa{flex:1;min-width:0;height:34px;border-radius:17px;background:var(--ink);color:#fff;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.tq .tqa.in{background:transparent;color:var(--ink);border:1px solid rgba(26,23,21,.3)}
+.tq .tqq{flex:0 0 34px;height:34px;border-radius:17px;border:1px solid rgba(26,23,21,.3);display:flex;align-items:center;justify-content:center}
+.tq .tqq svg{width:17px;height:17px}
 .empty{padding:40px 20px;text-align:center;color:var(--grey);font-size:13px}
 .gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:#fff}
 .gallery::-webkit-scrollbar{display:none}
@@ -195,7 +202,6 @@ nav.bottom button{flex:1;width:auto;position:relative}
 .cnote p.csub{font-size:14px;line-height:19px;color:var(--ink);font-weight:600;margin:0 0 10px}
 .btn[disabled]{opacity:.55}
 /* 01.12 тест: магазин первым (home=shop). Без вкладки SHI MEDIA, видео сверху магазина, «О нас» шторкой */
-.plabel{font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--grey);opacity:.8;padding:0 12px 10px 0;white-space:nowrap;border-right:1px solid var(--line)}
 .hero.sh{height:52vh;min-height:320px;max-height:470px}
 .about-sub{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--grey);margin-bottom:10px}
 </style>
@@ -299,7 +305,7 @@ const SECTIONS=[['media','SHI MEDIA'],['shop','SHI SHOP'],['buyer','SHI BUYER'],
 function chrome(route){
   const sec=route.sec;
   const sf=shopFirst();
-  document.getElementById('tabs').innerHTML=(sf?'<span class="plabel">SHI PROJECTS</span>':'')+SECTIONS.filter(x=>!sf||x[0]!=='media').map(([k,l])=>`<button class="tab ${sec===k?'on':''}" onclick="SHI.go('#/${k}')">${l}</button>`).join('');
+  document.getElementById('tabs').innerHTML=SECTIONS.filter(x=>!sf||x[0]!=='media').map(([k,l])=>`<button class="tab ${sec===k?'on':''}" onclick="SHI.go('#/${k}')">${l}</button>`).join('');
   const deep=['product','about','search','help'].includes(route.view);
   const bb=document.getElementById('btnBack'); bb.style.visibility=deep?'visible':'hidden'; bb.onclick=()=>history.length>1?history.back():SHI.go('#/'+sec);
   if(tg&&tg.BackButton){ try{ deep?tg.BackButton.show():tg.BackButton.hide(); tg.BackButton.offClick&&tg.BackButton.offClick(back); tg.BackButton.onClick(back);}catch(e){} }
@@ -339,6 +345,13 @@ function vPage(key){
 function tile(p){ const ph=(p.photos||[])[0];
   return `<button class="tile" onclick="SHI.go(${js('#/p/'+p.id)})"><div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:''}>${p.is_limited?'<span class="tag">ЛИМИТКА</span>':''}</div>
    <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc(priceOf(p))}</span></button>`; }
+// Карточка в сетке с кнопками «В корзину» и «Спросить»: класть товар, не заходя в карточку
+function qBtn(id){ const c=S.cart.find(x=>x.id===id);
+  return c?`<button class="tqa in" data-q="${esc(id)}" onclick="SHI.go('#/cart')">В КОРЗИНЕ · ${c.qty}</button>`:`<button class="tqa" data-q="${esc(id)}" onclick="SHI.qadd(${js(id)})">В КОРЗИНУ</button>`; }
+function gtile(p){ if(!desk()) return tile(p); const ph=(p.photos||[])[0], id=String(p.id);
+  return `<div class="tile qt"><button class="tl" onclick="SHI.go(${js('#/p/'+p.id)})"><div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:''}>${p.is_limited?'<span class="tag">ЛИМИТКА</span>':''}</div>
+   <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc(priceOf(p))}</span></button>
+   <div class="tq">${qBtn(id)}<button class="tqq" aria-label="Спросить о товаре" onclick="SHI.ask(${js(id)})">${ic.chat('#1A1715')}</button></div></div>`; }
 const ORDER=['Макияж','Уход','K-beauty','Волосы','Тело','Парфюм','Аксессуары','Наборы']; const ORDER2=['Макияж','Парфюм','K-beauty','Уход','Волосы','Тело','Аксессуары','Наборы'];
 const rank=c=>{const i=(shopFirst()?ORDER2:ORDER).indexOf(c);return i<0?99:i;};
 const newIds=()=>new Set(S.products.slice(0,12).map(p=>p.id)); // «Новинки»: 12 последних добавленных
@@ -363,7 +376,7 @@ function vShop(){
     <button class="nbtn ${f.brand?'on':''}" onclick="SHI.sheet('brands')"><span>${esc(f.brand||'Бренды А–Я')}</span>${chev}</button></div>
    ${chips.length?`<div class="fchips">${chips.join('')}</div>`:''}
    <div class="head-row"><b>КАТАЛОГ</b><span>${list.length} ${plural(list.length)}</span></div>
-   ${list.length?`<div class="grid">${list.map(tile).join('')}</div>`:`<div class="empty">Здесь пока пусто<br><br><button class="btn line" onclick="SHI.resetAll()">Показать все товары</button></div>`}`;
+   ${list.length?`<div class="grid">${list.map(gtile).join('')}</div>`:`<div class="empty">Здесь пока пусто<br><br><button class="btn line" onclick="SHI.resetAll()">Показать все товары</button></div>`}`;
 }
 function shopHero(){ const b=bannersOf('media')[0]||{}; if(!b.media_url) return '';
   return `<section class="hero sh">${media(b)}<div class="shade"></div><div class="txt"><span class="mono" style="font-size:10px;letter-spacing:.1em">INDEPENDENT BEAUTY MEDIA</span>${b.subtitle?`<p>${esc(b.subtitle)}</p>`:''}<div class="row"><button class="btn lw" onclick="SHI.about()">${esc(b.button_text||'О НАС')}</button></div></div></section>`; }
@@ -441,6 +454,9 @@ function stickyHtml(p){ const id=String(p.id);
 SHI.add=id=>{ const p=S.products.find(x=>String(x.id)===id); if(!p) return; const c=S.cart.find(x=>x.id===id);
   if(c) c.qty=Math.min(20,c.qty+1); else if(S.cart.length<30) S.cart.push({id,qty:1}); saveCart(); S.done=null; S.err=''; buzz();
   const st=document.querySelector('.sticky'); if(st) st.outerHTML=stickyHtml(p); };
+SHI.qadd=id=>{ SHI.add(id); document.querySelectorAll(`.tq [data-q="${CSS.escape(id)}"]`).forEach(b=>{ b.outerHTML=qBtn(id); }); navBadge(); };
+function navBadge(){ const b=[...document.querySelectorAll('#nav button')].find(x=>(x.getAttribute('onclick')||'').includes('#/cart')); if(!b) return;
+  const cn=cartCount(); let i=b.querySelector('.bdg'); if(!cn){ if(i) i.remove(); return; } if(!i){ i=document.createElement('i'); i.className='bdg'; b.append(i); } i.textContent=cn; }
 SHI.qty=(id,d)=>{ const c=S.cart.find(x=>x.id===id); if(!c) return; c.qty+=d; if(c.qty<1) S.cart=S.cart.filter(x=>x!==c); else c.qty=Math.min(20,c.qty); saveCart(); S.err=''; const y=window.scrollY; render(true); window.scrollTo(0,y); };
 SHI.ask=id=>{ const p=S.products.find(x=>String(x.id)===id); if(!p) return; if(!inTg()) return writeDirect(askText(p));
   noteSheet({title:'ВОПРОС О ТОВАРЕ',kind:'ask',items:[{id,qty:1}],sub:(p.brand?p.brand+' ':'')+p.title,ph:'Что хотите узнать о товаре?',fallback:askText(p)}); };
@@ -488,7 +504,7 @@ function vHelp(){
 function vSearch(){
   const q=S.q.trim().toLowerCase(); const list=q?S.products.filter(p=>(p.title+' '+(p.brand||'')+' '+(p.category||'')).toLowerCase().includes(q)):[];
   return `<div class="search"><input id="q" placeholder="Бренд или товар" value="${esc(S.q)}" autocomplete="off"></div>
-   ${q?(list.length?`<div class="head-row"><b>НАЙДЕНО</b><span>${list.length}</span></div><div class="grid">${list.map(tile).join('')}</div>`:'<div class="empty">Ничего не нашли</div>'):''}`;
+   ${q?(list.length?`<div class="head-row"><b>НАЙДЕНО</b><span>${list.length}</span></div><div class="grid">${list.map(gtile).join('')}</div>`:'<div class="empty">Ничего не нашли</div>'):''}`;
 }
 function parse(){ const sf=shopFirst(); const h=(/^#\//.test(location.hash)?location.hash:'#/'+HOME()).slice(2).split('/');
   if(h[0]==='p') return {sec:'shop',view:'product',id:decodeURIComponent(h[1]||'')};
