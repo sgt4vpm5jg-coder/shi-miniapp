@@ -99,3 +99,23 @@ insert into settings (key, value) values
 ('instagram_url', 'https://instagram.com/shi.with.me'),
 ('telegram_url', 'https://t.me/shi_shopping')
 on conflict (key) do nothing;
+
+-- 30.11: приёмная заявок (бот @shi_media_bot + рабочая группа с темами).
+-- Закрытые таблицы: RLS включён, политик нет, доступ только у функции shi-bot (service role).
+create table if not exists desk_config (
+  key text primary key,          -- chat_id: id рабочей группы
+  value text
+);
+create table if not exists desk_clients (
+  tg_id bigint primary key,      -- Telegram id клиента
+  topic_id integer unique,       -- ветка клиента в рабочей группе
+  greeted_at timestamptz,
+  last_order_at timestamptz,
+  orders integer not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table desk_config enable row level security;
+alter table desk_clients enable row level security;
+revoke all on desk_config from anon, authenticated;
+revoke all on desk_clients from anon, authenticated;
+-- Корзина в приложении включается строкой settings: desk_on = '1'.
