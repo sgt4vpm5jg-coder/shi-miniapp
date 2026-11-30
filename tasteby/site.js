@@ -28,6 +28,7 @@ const TB = (() => {
       <div class="msg" role="alert"></div>
       <button class="btn fill wide" type="submit">Войти</button></form>`;
     document.body.appendChild(g);
+    eyes(g);
     const f = $("form", g), m = $(".msg", g);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -104,11 +105,38 @@ const TB = (() => {
   async function logout() { await sb.auth.signOut(); location.href = "./"; }
   function msg(el, text, ok) { el.className = "msg " + (ok ? "ok" : "err"); el.textContent = text; }
 
+  // Глазик у полей пароля: показать или скрыть то, что вводишь
+  const EYE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16"/><path d="M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3.100 3.800M6.300 7.700A16.500 16.500 0 0 0 2.500 12S6 18.500 12 18.500a9.300 9.300 0 0 0 3.900-.900"/><path d="M9.900 9.900a3 3 0 0 0 4.200 4.200"/></svg>';
+  function eyes(root = document) {
+    root.querySelectorAll('input[type="password"]').forEach((inp) => {
+      if (inp.dataset.eye) return;
+      inp.dataset.eye = "1";
+      const w = document.createElement("div");
+      w.className = "pw";
+      inp.parentNode.insertBefore(w, inp);
+      w.appendChild(inp);
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pw-eye"; b.innerHTML = EYE;
+      b.setAttribute("aria-label", "Показать пароль");
+      w.appendChild(b);
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        const show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        b.innerHTML = show ? EYE_OFF : EYE;
+        b.setAttribute("aria-label", show ? "Скрыть пароль" : "Показать пароль");
+        inp.focus();
+      });
+    });
+  }
+
   function init(opts = {}) {
     gate();
     header(opts);
     if (!opts.noFooter) footer();
     authUi();
+    eyes();
   }
   return { sb, SB_URL, SB_KEY, init, esc, msg, logout, store, GATE_KEY, ROLE, $ };
 })();

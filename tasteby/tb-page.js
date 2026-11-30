@@ -24,10 +24,21 @@ const TBPage = (() => {
       <div class="d-grid" data-grid></div>`;
     const grid = root.querySelector("[data-grid]");
     const chips = root.querySelector("[data-cols]");
+    // Вкладок-подборок больше пяти: показываем пять и кнопку «Ещё», по нажатию все вкладки раскрываются в несколько строк
+    const MAX = 5;
+    let more = false;
     const draw = () => {
       if (chips) {
-        const list = [{ id: "all", title: "Все" }, ...cols, ...(loose && cols.length ? [{ id: "none", title: "Другое" }] : [])];
-        chips.innerHTML = list.map((c) => `<button class="${c.id === col ? "on" : ""}" data-c="${esc(c.id)}">${esc(c.title)}</button>`).join("");
+        const all = [...cols, ...(loose && cols.length ? [{ id: "none", title: "Другое" }] : [])];
+        let shown = all;
+        if (all.length > MAX && !more) {
+          shown = all.slice(0, MAX);
+          const cur = all.find((c) => c.id === col);
+          if (cur && !shown.includes(cur)) shown[MAX - 1] = cur;
+        }
+        chips.classList.toggle("wrap", more);
+        chips.innerHTML = [{ id: "all", title: "Все" }, ...shown].map((c) => `<button class="${c.id === col ? "on" : ""}" data-c="${esc(c.id)}">${esc(c.title)}</button>`).join("")
+          + (all.length > MAX ? `<button class="more" data-more>${more ? "Свернуть" : "Ещё " + (all.length - MAX)}</button>` : "");
       }
       const items = (d.items || []).filter((i) => col === "all" || (col === "none" ? (!i.collection_id || !cols.find((c) => c.id === i.collection_id)) : i.collection_id === col));
       grid.innerHTML = items.length ? items.map((x) => `<div class="d-it">
@@ -38,7 +49,7 @@ const TBPage = (() => {
         : `<p class="d-empty">${opt.preview ? "Здесь появятся ваши находки" : "Пока здесь пусто"}</p>`;
       if (opt.preview) grid.querySelectorAll("a").forEach((a) => a.addEventListener("click", (e) => e.preventDefault()));
     };
-    chips?.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; col = b.dataset.c; draw(); });
+    chips?.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; if (b.hasAttribute("data-more")) more = !more; else col = b.dataset.c; draw(); });
     root.querySelector("[data-share]").onclick = async (e) => {
       const s = e.currentTarget.querySelector("span");
       if (opt.preview) { s.textContent = "Это превью"; return setTimeout(() => (s.textContent = "Поделиться"), 1500); }
