@@ -272,7 +272,8 @@ function cartText(){ const t=cartTotal(); return 'Здравствуйте! Хо
 function errText(e){ return e==='wait'?'Предыдущая заявка только что ушла. Попробуйте через 15 секунд.':e==='auth'?'Не получилось подтвердить аккаунт. Закройте приложение, откройте его заново из Telegram и повторите.':e==='gone'?'Этих товаров уже нет в каталоге. Откройте приложение заново.':'Не получилось отправить. Проверьте интернет и попробуйте ещё раз.'; }
 // Перед отправкой просим разрешение писать клиенту (если он ещё не запускал бота), иначе ответ менеджера не дойдёт
 function askWrite(){ return new Promise(res=>{ let done=false; const fin=()=>{ if(!done){ done=true; res(); } };
-  try{ if(tg&&tg.requestWriteAccess&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')){ setTimeout(fin,60000); tg.requestWriteAccess(fin); } else fin(); }catch(e){ fin(); } }); }
+  try{ const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user; if(u&&u.allows_write_to_pm) return fin();
+    if(tg&&tg.requestWriteAccess&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')){ setTimeout(fin,20000); tg.requestWriteAccess(fin); } else fin(); }catch(e){ fin(); } }); }
 async function deskSend(kind,items,comment){
   await askWrite();
   const r=await fetch(`${cfg.supabaseUrl}/functions/v1/shi-bot?order=1`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:tg.initData,kind,items,comment})});

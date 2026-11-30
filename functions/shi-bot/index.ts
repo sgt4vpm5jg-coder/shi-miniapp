@@ -282,7 +282,7 @@ Deno.serve(async (req) => {
       return new Response("ok");
     }
     if (text === "/desk_test") { // проверка корзины до включения для всех
-      await tg("sendMessage", { chat_id: m.chat.id, text: "Тест корзины", reply_markup: { inline_keyboard: [[{ text: "Открыть с корзиной", web_app: { url: `${APP}?desk=1` } }]] } });
+      await tg("sendMessage", { chat_id: m.chat.id, text: "Тест корзины", reply_markup: { inline_keyboard: [[{ text: "Открыть с корзиной", web_app: { url: `${APP}zz-cart.html?desk=1` } }]] } });
       return new Response("ok");
     }
     // Приёмная: любое сообщение клиента уходит в его ветку рабочей группы.
