@@ -91,7 +91,20 @@ async function ensureTopic(chat: number, u: TgUser, c: Client): Promise<number |
 }
 const threadGone = (d: unknown) => /thread not found|topic_deleted|topic_closed|message thread/i.test(String(d || ""));
 // Отправка в ветку клиента. Если ветку удалили, создаём новую и повторяем один раз.
+// Перед отправкой проверяем, что ветка жива: в удалённую ветку Telegram молча кладёт сообщение в общий раздел.
+// Заодно закрытая менеджером ветка открывается заново, когда клиент пишет снова.
 async function toTopic(chat: number, u: TgUser, c: Client, send: (thread: number) => Promise<{ ok: boolean; description?: string }>) {
+  if (c.topic_id) {
+    const probe = await tg("reopenForumTopic", { chat_id: chat, message_thread_id: c.topic_id });
+    const d = String(probe.description || "");
+    if (!probe.ok && !/not_modified/i.test(d)) {
+      console.log("desk probe", d.slice(0, 100));
+      if (/invalid|not found|deleted/i.test(d)) {
+        await sdb(`desk_clients?tg_id=eq.${u.id}&topic_id=eq.${c.topic_id}`, { method: "PATCH", body: JSON.stringify({ topic_id: null }) });
+        c.topic_id = null;
+      }
+    }
+  }
   for (let i = 0; i < 2; i++) {
     const thread = await ensureTopic(chat, u, c);
     if (!thread) return { ok: false, description: "no topic" };
@@ -187,21 +200,18 @@ async function handleOrder(req: Request, json: (o: unknown, s?: number) => Respo
     text: topicText,
   }));
   if (!sent.ok) { console.log("desk order fail", String(sent.description || "").slice(0, 120)); return json({ ok: false, error: "send" }, 502); }
-  await sdb(`desk_clients?tg_id=eq.${u.id}`, { method: "PATCH", body: JSON.stringify({ last_order_at: new Date().toISOString(), orders: (c.orders || 0) + 1 }), headers: { Prefer: "return=minimal" } });
-
-  // Фото товаров в ветку (первое фото каждого, до 10). Не критично, ошибки не мешают заказу.
+  // Дальше три дела разом: отметка в базе, фото товаров в ветку (первое фото каждого, до 10) и подтверждение клиенту.
   const photos = rows.map((r) => (r.p.photos || [])[0]).filter((x) => /^https:\/\//.test(String(x || ""))).slice(0, 10);
-  if (c.topic_id && photos.length === 1) await tg("sendPhoto", { chat_id: chat, message_thread_id: c.topic_id, photo: photos[0] });
-  else if (c.topic_id && photos.length > 1) await tg("sendMediaGroup", { chat_id: chat, message_thread_id: c.topic_id, media: photos.map((ph) => ({ type: "photo", media: ph })) });
-
-  // Подтверждение клиенту в чат с ботом.
   const tail = kind === "order"
     ? "Менеджер SHI ответит вам здесь. Если есть вопросы, пишите прямо в этот чат."
     : "Ответим вам здесь, в этом чате.";
-  const pm = await tg("sendMessage", {
-    chat_id: u.id, parse_mode: "HTML", link_preview_options: { is_disabled: true },
-    text: `${pmHead}\n\n${pmBody}\n\n${tail}`,
-  });
+  const [, , pm] = await Promise.all([
+    sdb(`desk_clients?tg_id=eq.${u.id}`, { method: "PATCH", body: JSON.stringify({ last_order_at: new Date().toISOString(), orders: (c.orders || 0) + 1 }), headers: { Prefer: "return=minimal" } }),
+    !c.topic_id || !photos.length ? Promise.resolve(null)
+      : photos.length === 1 ? tg("sendPhoto", { chat_id: chat, message_thread_id: c.topic_id, photo: photos[0] })
+      : tg("sendMediaGroup", { chat_id: chat, message_thread_id: c.topic_id, media: photos.map((ph) => ({ type: "photo", media: ph })) }),
+    tg("sendMessage", { chat_id: u.id, parse_mode: "HTML", link_preview_options: { is_disabled: true }, text: `${pmHead}\n\n${pmBody}\n\n${tail}` }),
+  ]);
   if (!pm.ok && c.topic_id) {
     await tg("sendMessage", {
       chat_id: chat, message_thread_id: c.topic_id, parse_mode: "HTML",
@@ -282,7 +292,7 @@ Deno.serve(async (req) => {
       return new Response("ok");
     }
     if (text === "/desk_test") { // проверка корзины до включения для всех
-      await tg("sendMessage", { chat_id: m.chat.id, text: "Тест корзины", reply_markup: { inline_keyboard: [[{ text: "Открыть с корзиной", web_app: { url: `${APP}zz-cart.html?desk=1` } }]] } });
+      await tg("sendMessage", { chat_id: m.chat.id, text: "Тест корзины", reply_markup: { inline_keyboard: [[{ text: "Открыть с корзиной", web_app: { url: `${APP}?desk=1` } }]] } });
       return new Response("ok");
     }
     // Приёмная: любое сообщение клиента уходит в его ветку рабочей группы.
