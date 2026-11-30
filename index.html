@@ -170,30 +170,6 @@ nav.bottom svg{width:22px;height:22px}
 .srow .pm::after{transform:rotate(90deg)}
 .srow.exp .pm::after{transform:rotate(0deg)}
 .letter{padding:16px 20px 6px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--grey);border-bottom:1px solid var(--line)}
-/* 30.11: корзина и приёмная заявок (включается настройкой desk_on) */
-nav.bottom button{flex:1;width:auto;position:relative}
-.bdg{position:absolute;top:7px;left:50%;margin-left:5px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--ink);color:#fff;font:700 9px/16px var(--mono);font-style:normal;text-align:center;letter-spacing:0}
-.sticky.two{display:flex;gap:8px}
-.sticky.two .btn.full{flex:1;width:auto}
-.sticky.two .ask{flex:none;padding:16px 18px;border-radius:26px;font-size:12px}
-.crow{display:flex;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
-.cph{flex:0 0 64px;height:64px;border-radius:4px;background:#fff center/cover no-repeat}
-.cmid{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.cmid .br{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--grey);text-transform:uppercase}
-.cmid .nm{font-size:12px;line-height:16px;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.cmid .pr{font-size:13px;font-weight:700}
-.cqty{flex:none;display:flex;align-items:center;gap:8px}
-.cqty button{width:30px;height:30px;border:1px solid rgba(26,23,21,.22);border-radius:15px;background:#fff;font-size:16px;line-height:1}
-.cqty b{min-width:16px;text-align:center;font-size:14px}
-.csum{display:flex;justify-content:space-between;align-items:baseline;padding:16px 20px 4px;font-size:14px}
-.csum b{font-size:19px}
-.csum small{font-size:12px;font-weight:500;color:var(--grey)}
-.cnote{padding:12px 20px 0}
-.cnote textarea{width:100%;font:500 16px/22px var(--sans);padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;outline:none;resize:none;color:var(--ink)}
-.cnote p{font-size:12px;line-height:17px;color:var(--grey);margin-top:8px}
-.cnote p.cerr{color:#B3261E}
-.cnote p.csub{font-size:14px;line-height:19px;color:var(--ink);font-weight:600;margin:0 0 10px}
-.btn[disabled]{opacity:.55}
 </style>
 </head>
 <body>
@@ -214,7 +190,6 @@ const ic={
  home:c=>`<svg viewBox="0 0 24 24" fill="none"><path d="M4 10.5L12 4.5l8 6v9h-5.5V14h-5v5.5H4z" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
  grid:c=>`<svg viewBox="0 0 24 24" fill="none"><rect x="4.5" y="4.5" width="6" height="6" stroke="${c}" stroke-width="1.5"/><rect x="13.5" y="4.5" width="6" height="6" stroke="${c}" stroke-width="1.5"/><rect x="4.5" y="13.5" width="6" height="6" stroke="${c}" stroke-width="1.5"/><rect x="13.5" y="13.5" width="6" height="6" stroke="${c}" stroke-width="1.5"/></svg>`,
  chat:c=>`<svg viewBox="0 0 24 24" fill="none"><path d="M4.5 5.5h15v10h-9L6 19v-3.5H4.5z" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
- bag:c=>`<svg viewBox="0 0 24 24" fill="none"><path d="M5.5 8.5h13l-1 11h-11z" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/></svg>`,
  play:'<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="rgba(0,0,0,.45)"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>'
 };
 document.getElementById('btnBack').innerHTML=ic.back;
@@ -223,7 +198,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const js=x=>esc(JSON.stringify(x));
 const priceOf=p=>p.price==null&&p.is_gift?'Подарок к покупке':rub(p.price);
 const rub=n=>n==null?'Цена по запросу':Number(n).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₽';
-const S={products:[],banners:[],pages:{},settings:{},filter:{cat:'Все',sub:null,brand:null},q:'',cart:[],note:'',err:'',done:null,busy:false,req:null};
+const S={products:[],banners:[],pages:{},settings:{},filter:{cat:'Все',sub:null,brand:null},q:''};
 
 async function rest(table,params){
   const r=await fetch(`${cfg.supabaseUrl}/rest/v1/${table}?${params}`,{headers:{apikey:cfg.supabaseAnonKey,Authorization:'Bearer '+cfg.supabaseAnonKey}});
@@ -236,7 +211,6 @@ async function load(){
     rest('banners','select=*&visible=eq.true&order=sort.asc'),
     rest('pages','select=*'), rest('settings','select=*')]);
   S.products=p; S.banners=b; pg.forEach(x=>S.pages[x.key]=x); st.forEach(x=>S.settings[x.key]=x.value);
-  loadCart(); S.cart=S.cart.filter(c=>S.products.some(x=>String(x.id)===c.id)); saveCart();
 }
 function demo(){ // предпросмотр без базы
   const g=(a,b)=>`data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/></svg>`)}`;
@@ -255,36 +229,13 @@ function demo(){ // предпросмотр без базы
 
 const contactUser=()=> (S.settings.contact_username||cfg.contactUsername||'').replace(/^@/,'');
 function openLink(url){ if(!url) return; if(tg&&/^https:\/\/t\.me\//.test(url)&&tg.openTelegramLink) tg.openTelegramLink(url); else if(tg&&tg.openLink) tg.openLink(url); else window.open(url,'_blank'); }
-function writeDirect(text){ const u=contactUser(); if(!u) return; openLink(`https://t.me/${u}${text?'?text='+encodeURIComponent(text):''}`); }
-// 30.11 приёмная: если включена (desk_on) и приложение открыто в Telegram, сообщение уходит боту SHI и попадает в рабочую группу менеджеров
-function writeTo(text){ if(desk()&&inTg()) return noteSheet({title:'НАПИСАТЬ SHI',kind:'note',text:text||''}); writeDirect(text); }
-const BOT=cfg.botUsername||'shi_media_bot';
-let deskForce=false; try{ deskForce=new URLSearchParams(location.search).get('desk')==='1'; }catch(e){}
-const desk=()=>deskForce||S.settings.desk_on==='1';
-const inTg=()=>!!(tg&&tg.initData);
-function loadCart(){ try{ const a=JSON.parse(localStorage.getItem('shi_cart')||'[]'); if(Array.isArray(a)) S.cart=a.filter(x=>x&&typeof x.id==='string').map(x=>({id:x.id,qty:Math.min(20,Math.max(1,Math.floor(+x.qty||1)))})).slice(0,30); }catch(e){} }
-function saveCart(){ try{ localStorage.setItem('shi_cart',JSON.stringify(S.cart)); }catch(e){} }
-const cartRows=()=>S.cart.map(c=>({c,p:S.products.find(p=>String(p.id)===c.id)})).filter(x=>x.p);
-const cartCount=()=>cartRows().reduce((n,x)=>n+x.c.qty,0);
-function cartTotal(){ let sum=0,req=0; cartRows().forEach(({c,p})=>{ if(p.price==null) req++; else sum+=p.price*c.qty; }); return {sum,req}; }
-function buzz(){ try{ tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred('light'); }catch(e){} }
-function cartText(){ const t=cartTotal(); return 'Здравствуйте! Хочу заказать:\n'+cartRows().map(({c,p},i)=>`${i+1}. ${(p.brand?p.brand+' ':'')+p.title}${c.qty>1?' × '+c.qty:''} · ${p.price==null?(p.is_gift?'подарок':'цена по запросу'):rub(p.price*c.qty)}`).join('\n')+`\nИтого: ${rub(t.sum)}${t.req?' + позиции по запросу':''}`+(S.note.trim()?'\n\n'+S.note.trim():''); }
-function errText(e){ return e==='wait'?'Предыдущая заявка только что ушла. Попробуйте через 15 секунд.':e==='auth'?'Не получилось подтвердить аккаунт. Закройте приложение, откройте его заново из Telegram и повторите.':e==='gone'?'Этих товаров уже нет в каталоге. Откройте приложение заново.':'Не получилось отправить. Проверьте интернет и попробуйте ещё раз.'; }
-// Перед отправкой просим разрешение писать клиенту (если он ещё не запускал бота), иначе ответ менеджера не дойдёт
-function askWrite(){ return new Promise(res=>{ let done=false; const fin=()=>{ if(!done){ done=true; res(); } };
-  try{ if(tg&&tg.requestWriteAccess&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')){ setTimeout(fin,60000); tg.requestWriteAccess(fin); } else fin(); }catch(e){ fin(); } }); }
-async function deskSend(kind,items,comment){
-  await askWrite();
-  const r=await fetch(`${cfg.supabaseUrl}/functions/v1/shi-bot?order=1`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({initData:tg.initData,kind,items,comment})});
-  return await r.json().catch(()=>({ok:false,error:'net'}));
-}
-function openChat(){ openLink('https://t.me/'+BOT); setTimeout(()=>{ try{ tg&&tg.close&&tg.close(); }catch(e){} },500); }
+function writeTo(text){ const u=contactUser(); if(!u) return; openLink(`https://t.me/${u}${text?'?text='+encodeURIComponent(text):''}`); }
 function writeUser(u,text){ u=String(u||'').replace(/^@/,''); if(!u) return writeTo(text); openLink(`https://t.me/${u}${text?'?text='+encodeURIComponent(text):''}`); }
 function sndIc(off){ return `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z"/>${off?'<path d="m23 9-6 6M17 9l6 6"/>':'<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'}</svg>`; }
 function sound(btn){ const v=btn.parentElement&&btn.parentElement.querySelector('video'); if(!v) return;
   v.muted=!v.muted; if(!v.muted){ v.volume=1; const pr=v.play(); if(pr&&pr.catch) pr.catch(()=>{}); }
   btn.innerHTML=sndIc(v.muted); btn.setAttribute('aria-label',v.muted?'Включить звук':'Выключить звук'); }
-window.SHI={writeTo,writeUser,openLink,sound,chat:openChat,go:h=>{location.hash=h}};
+window.SHI={writeTo,writeUser,openLink,sound,go:h=>{location.hash=h}};
 
 const SECTIONS=[['media','SHI MEDIA'],['shop','SHI SHOP'],['buyer','SHI BUYER'],['partners','SHI PARTNERS']];
 function chrome(route){
@@ -293,11 +244,10 @@ function chrome(route){
   const deep=['product','about','search','help'].includes(route.view);
   const bb=document.getElementById('btnBack'); bb.style.visibility=deep?'visible':'hidden'; bb.onclick=()=>history.length>1?history.back():SHI.go('#/'+sec);
   if(tg&&tg.BackButton){ try{ deep?tg.BackButton.show():tg.BackButton.hide(); tg.BackButton.offClick&&tg.BackButton.offClick(back); tg.BackButton.onClick(back);}catch(e){} }
-  const nav=document.getElementById('nav'); const onNav=route.view==='product'?'':route.view==='help'?'chat':route.view==='cart'?'bag':(sec==='shop'?'grid':'home');
+  const nav=document.getElementById('nav'); const onNav=route.view==='product'?-1:route.view==='help'?2:(sec==='shop'?1:0);
   nav.style.display=route.view==='product'?'none':'flex';
-  const items=[['Главная','home',"SHI.go('#/media')"],['Каталог','grid',"SHI.go('#/shop')"]]; if(desk()) items.push(['Корзина','bag',"SHI.go('#/cart')"]); items.push(['Написать','chat',"SHI.go('#/help')"]);
-  const cn=desk()?cartCount():0;
-  nav.innerHTML=items.map(([l,i,a])=>`<button class="${onNav===i?'on':''}" onclick="${a}">${ic[i](onNav===i?'#1A1715':'#8F8A82')}${l.toUpperCase()}${i==='bag'&&cn?`<i class="bdg">${cn}</i>`:''}</button>`).join('');
+  nav.innerHTML=[['Главная','home',"SHI.go('#/media')"],['Каталог','grid',"SHI.go('#/shop')"],['Написать','chat',"SHI.go('#/help')"]]
+   .map(([l,i,a],k)=>`<button class="${onNav===k?'on':''}" onclick="${a}">${ic[i](onNav===k?'#1A1715':'#8F8A82')}${l.toUpperCase()}</button>`).join('');
 }
 function back(){ history.length>1?history.back():SHI.go('#/media'); }
 function media(b,cls){ if(!b||!b.media_url) return ''; return b.media_type==='video'
@@ -321,7 +271,7 @@ function vPage(key){
     ?`<button class="card tilec ${c.dark?'dark':''}" onclick="SHI.cardInfo(${i})"><b>${esc(c.title)}</b><small>ПОДРОБНЕЕ →</small></button>`
     :`<div class="card ${c.dark?'dark':''}"><b>${esc(c.title)}</b><span>${esc(c.text)}</span></div>`).join('');
   const oneCol=(p.cards||[]).some(c=>!c.button&&(c.text||'').length>140);
-  const btns=(p.buttons||[]).map((x,i)=>`<button class="btn ${i?'line':''}" onclick="${x.url?`SHI.openLink(${js(x.url)})`:(key==='partners'&&desk()?`SHI.writeUser(${js(S.settings.editor_username||'shiwithme')},${js('Здравствуйте! Пишу из '+(p.title||'SHI'))})`:`SHI.writeTo(${js('Здравствуйте! Пишу из '+(p.title||'SHI'))})`)}">${esc(x.label||'НАПИСАТЬ')}</button>`).join('');
+  const btns=(p.buttons||[]).map((x,i)=>`<button class="btn ${i?'line':''}" onclick="${x.url?`SHI.openLink(${js(x.url)})`:`SHI.writeTo(${js('Здравствуйте! Пишу из '+(p.title||'SHI'))})`}">${esc(x.label||'НАПИСАТЬ')}</button>`).join('');
   return `${b?`<div class="banner" ${b.media_type==='image'?`style="background-image:url('${esc(b.media_url)}')"`:''}>${b.media_type==='video'?media(b):''}</div>`:''}
    <section class="page"><h2>${esc(p.title||'')}</h2>${p.subtitle?`<div class="sub">${esc(p.subtitle)}</div>`:''}
    ${p.body?`<div class="body">${esc(p.body)}</div>`:''}${cards?`<div class="cards ${oneCol?'one':''}">${cards}</div>`:''}${btns?`<div class="row" style="margin-top:6px">${btns}</div>`:''}</section>`;
@@ -401,55 +351,15 @@ function vProduct(id){
    <section class="info"><span class="br">${esc(p.brand)}</span><h3>${esc(p.title)}</h3>
    <div class="price">${esc(priceOf(p))}${p.is_limited?'<span class="tag">ЛИМИТКА</span>':''}</div>
    ${p.description?`<div class="desc">${esc(p.description)}</div>`:''}</section>
-   ${stickyHtml(p)}`;
+   <div class="sticky"><button class="btn full" onclick="SHI.writeTo(${js(askText(p))})">НАПИСАТЬ О ТОВАРЕ</button></div>`;
 }
-function stickyHtml(p){ const id=String(p.id);
-  if(!desk()) return `<div class="sticky"><button class="btn full" onclick="SHI.writeTo(${js(askText(p))})">НАПИСАТЬ О ТОВАРЕ</button></div>`;
-  const inCart=S.cart.find(c=>c.id===id);
-  return `<div class="sticky two">${inCart?`<button class="btn full" onclick="SHI.go('#/cart')">В КОРЗИНЕ · ${inCart.qty} →</button>`:`<button class="btn full" onclick="SHI.add(${js(id)})">В КОРЗИНУ</button>`}<button class="btn line ask" onclick="SHI.ask(${js(id)})">СПРОСИТЬ</button></div>`; }
-SHI.add=id=>{ const p=S.products.find(x=>String(x.id)===id); if(!p) return; const c=S.cart.find(x=>x.id===id);
-  if(c) c.qty=Math.min(20,c.qty+1); else if(S.cart.length<30) S.cart.push({id,qty:1}); saveCart(); S.done=null; S.err=''; buzz();
-  const st=document.querySelector('.sticky'); if(st) st.outerHTML=stickyHtml(p); };
-SHI.qty=(id,d)=>{ const c=S.cart.find(x=>x.id===id); if(!c) return; c.qty+=d; if(c.qty<1) S.cart=S.cart.filter(x=>x!==c); else c.qty=Math.min(20,c.qty); saveCart(); S.err=''; const y=window.scrollY; render(true); window.scrollTo(0,y); };
-SHI.ask=id=>{ const p=S.products.find(x=>String(x.id)===id); if(!p) return; if(!inTg()) return writeDirect(askText(p));
-  noteSheet({title:'ВОПРОС О ТОВАРЕ',kind:'ask',items:[{id,qty:1}],sub:(p.brand?p.brand+' ':'')+p.title,ph:'Что хотите узнать о товаре?',fallback:askText(p)}); };
-// Шторка с полем для сообщения: вопрос о товаре или запрос менеджеру
-function noteSheet(o){ closeSheet(); S.req=o;
-  const bg=document.createElement('div'); bg.className='sheet-bg'; bg.id='sheetBg'; bg.onclick=closeSheet;
-  const s=document.createElement('div'); s.className='sheet'; s.id='sheet';
-  s.innerHTML=`<div class="sh-head"><b>${esc(o.title)}</b><button aria-label="Закрыть" onclick="SHI.close()">×</button></div><div class="sh-body"><div class="cnote">${o.sub?`<p class="csub">${esc(o.sub)}</p>`:''}<textarea id="ntext" rows="4" maxlength="1000" placeholder="${esc(o.ph||'Напишите ваш вопрос')}">${esc(o.text||'')}</textarea><p>Сообщение получит менеджер SHI и ответит вам в Telegram.</p><p id="nerr" class="cerr" style="display:none"></p></div><div class="cact"><button class="btn full" id="nsend" onclick="SHI.sendNote()">ОТПРАВИТЬ</button></div></div>`;
-  document.body.append(bg,s); document.body.style.overflow='hidden'; requestAnimationFrame(()=>{bg.classList.add('open');s.classList.add('open');}); }
-SHI.sendNote=async()=>{ const o=S.req, ta=document.getElementById('ntext'), b=document.getElementById('nsend'), er=document.getElementById('nerr'); if(!o||!ta||!b||S.busy) return;
-  const text=ta.value.trim(); if(!text){ ta.focus(); return; }
-  S.busy=true; b.disabled=true; b.textContent='ОТПРАВЛЯЕМ…'; er.style.display='none';
-  let j; try{ j=await deskSend(o.kind,o.items||[],text); }catch(e){ j={ok:false,error:'net'}; } S.busy=false;
-  if(j&&j.ok){ buzz(); const body=document.querySelector('#sheet .sh-body'); if(body) body.innerHTML=`<div class="cdesc"><b>Отправили</b>\n${j.pm?'Ответим вам в чате с ботом SHI.':'Чтобы мы смогли ответить, откройте чат SHI и нажмите «Запустить».'}</div><div class="cact"><button class="btn full" onclick="SHI.chat()">ОТКРЫТЬ ЧАТ SHI</button></div>`; return; }
-  if(j&&j.error==='off'){ closeSheet(); writeDirect(o.fallback?o.fallback+'\n\n'+text:text); return; }
-  b.disabled=false; b.textContent='ОТПРАВИТЬ'; er.textContent=errText(j&&j.error); er.style.display='block'; };
-function vCart(){
-  if(S.done){ const d=S.done; return `<section class="page"><span class="sub">ЗАКАЗ ОТПРАВЛЕН</span><h2>Спасибо!</h2><div class="body">${d.pm?'Менеджер SHI подтвердит наличие и ответит вам в чате с ботом SHI. Туда же можно писать вопросы.':'Чтобы менеджер смог вам ответить, откройте чат SHI и нажмите «Запустить».'}</div><div class="row" style="margin-top:10px"><button class="btn" onclick="SHI.chat()">ОТКРЫТЬ ЧАТ SHI</button><button class="btn line" onclick="SHI.go('#/shop')">В КАТАЛОГ</button></div></section>`; }
-  const rows=cartRows(); if(!rows.length) return `<div class="empty">В корзине пока пусто<br><br><button class="btn line" onclick="SHI.go('#/shop')">Перейти в каталог</button></div>`;
-  const t=cartTotal(), n=cartCount();
-  return `<div class="head-row"><b>КОРЗИНА</b><span>${n} ${plural(n)}</span></div>
-   <div>${rows.map(({c,p})=>{ const ph=(p.photos||[])[0]; return `<div class="crow"><button class="cph" aria-label="Открыть товар" onclick="SHI.go(${js('#/p/'+p.id)})" ${ph?`style="background-image:url('${esc(ph)}')"`:''}></button><div class="cmid"><span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc(p.price==null?priceOf(p):rub(p.price*c.qty))}</span></div><div class="cqty"><button aria-label="Меньше" onclick="SHI.qty(${js(c.id)},-1)">−</button><b>${c.qty}</b><button aria-label="Больше" onclick="SHI.qty(${js(c.id)},1)">+</button></div></div>`; }).join('')}</div>
-   <div class="csum"><span>Итого</span><b>${esc(rub(t.sum))}${t.req?' <small>+ по запросу</small>':''}</b></div>
-   <div class="cnote"><textarea id="note" rows="3" maxlength="1000" placeholder="Вопрос или комментарий к заказу">${esc(S.note)}</textarea><p>Заказ уйдёт менеджеру SHI. Он подтвердит наличие и напишет вам в Telegram.</p>${S.err?`<p class="cerr">${esc(S.err)}</p>`:''}</div>
-   <div class="cact"><button class="btn full" id="btnOrder" onclick="SHI.order()">ОТПРАВИТЬ ЗАКАЗ</button></div>`;
-}
-SHI.order=async()=>{ if(S.busy) return; const rows=cartRows(); if(!rows.length) return; S.err='';
-  if(!inTg()){ writeDirect(cartText()); return; }
-  S.busy=true; const b=document.getElementById('btnOrder'); if(b){ b.disabled=true; b.textContent='ОТПРАВЛЯЕМ…'; }
-  let j; try{ j=await deskSend('order',rows.map(x=>({id:x.c.id,qty:x.c.qty})),S.note.trim()); }catch(e){ j={ok:false,error:'net'}; } S.busy=false;
-  if(j&&j.ok){ S.cart=[]; saveCart(); S.note=''; S.done={pm:!!j.pm}; buzz(); render(); return; }
-  if(j&&j.error==='off'){ writeDirect(cartText()); render(true); return; }
-  S.err=errText(j&&j.error); const y=window.scrollY; render(true); window.scrollTo(0,y); };
 SHI.slide=i=>{const g=document.querySelector('.gallery'); g&&g.scrollTo({left:i*g.clientWidth,behavior:'smooth'});};
 // Экран «Чем можем помочь?»: кнопка «ПИШИ SHI» в канале и «Написать» в нижнем меню
 function vHelp(){
   const ed=(S.settings.editor_username||'shiwithme');
   const items=[
     ['ПРЕДЛОЖИТЬ СОТРУДНИЧЕСТВО','Для брендов, блогеров, салонов и магазинов',"SHI.go('#/partners')"],
-    ['СВЯЗАТЬСЯ С МЕНЕДЖЕРОМ','Наличие, заказы и доставка',desk()&&inTg()?"SHI.writeTo('')":`SHI.writeTo(${js('Здравствуйте! Пишу из приложения SHI')})`],
+    ['СВЯЗАТЬСЯ С МЕНЕДЖЕРОМ','Наличие, заказы и доставка',`SHI.writeTo(${js('Здравствуйте! Пишу из приложения SHI')})`],
     ['НАПИСАТЬ В РЕДАКЦИЮ','Вопрос об издании или идея для SHI',`SHI.writeUser(${js(ed)},${js('Здравствуйте! Пишу в редакцию SHI')})`]];
   return `<section class="page"><span class="sub">ПИШИ SHI</span><h2>Чем можем помочь?</h2>
    <div class="help">${items.map(([t,d,a],i)=>`<button class="hitem ${i===1?'dark':''}" onclick="${a}"><span class="ht"><b>${t}</b><span>${d}</span></span><span class="ar">→</span></button>`).join('')}</div></section>`;
@@ -463,13 +373,11 @@ function parse(){ const h=(location.hash||'#/media').slice(2).split('/');
   if(h[0]==='p') return {sec:'shop',view:'product',id:decodeURIComponent(h[1]||'')};
   if(h[0]==='search') return {sec:'shop',view:'search'};
   if(h[0]==='help') return {sec:'media',view:'help'};
-  if(h[0]==='cart') return {sec:'shop',view:'cart'};
   if(h[0]==='media'&&h[1]==='about') return {sec:'media',view:'about'};
   const sec=SECTIONS.some(s=>s[0]===h[0])?h[0]:'media'; return {sec,view:sec}; }
-function render(keep){
+function render(){
   const r=parse(); chrome(r); const app=document.getElementById('app');
-  app.innerHTML= r.view==='media'?vMedia(): r.view==='about'?vPage('media'): r.view==='shop'?vShop(): r.view==='cart'?(desk()?vCart():vShop()): r.view==='product'?vProduct(r.id): r.view==='search'?vSearch(): r.view==='help'?vHelp(): vPage(r.view);
-  if(r.view==='cart'){ const n=document.getElementById('note'); if(n) n.oninput=()=>{ S.note=n.value; }; if(keep===true) return; }
+  app.innerHTML= r.view==='media'?vMedia(): r.view==='about'?vPage('media'): r.view==='shop'?vShop(): r.view==='product'?vProduct(r.id): r.view==='search'?vSearch(): r.view==='help'?vHelp(): vPage(r.view);
   if(r.view==='search'){ const i=document.getElementById('q'); i.focus(); i.oninput=()=>{S.q=i.value; const pos=i.selectionStart; render(); const n=document.getElementById('q'); n.setSelectionRange(pos,pos);}; }
   if(r.view!=='search') window.scrollTo(0,0);
 }
@@ -477,7 +385,7 @@ function render(keep){
   if(!s&&tg&&tg.initDataUnsafe) s=tg.initDataUnsafe.start_param; const ok=['media','shop','buyer','partners','about','help'];
   if(s&&ok.includes(s)){ try{ history.replaceState(null,'',location.pathname+location.search+(s==='about'?'#/media/about':'#/'+s)); }catch(e){} } })();
 document.getElementById('btnSearch').onclick=()=>SHI.go('#/search');
-window.addEventListener('hashchange',()=>{closeSheet(); if(parse().view!=='cart'){ S.done=null; S.err=''; } render();});
+window.addEventListener('hashchange',()=>{closeSheet();render();});
 load().then(render).catch(e=>{document.getElementById('app').innerHTML='<div class="empty">Не получилось загрузить каталог. Попробуйте открыть ещё раз.</div>';console.error(e);});
 })();
 </script>
