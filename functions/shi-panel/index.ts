@@ -1,5 +1,6 @@
 // Бот @shi_panel_bot: панель кнопок под новыми постами каналов SHI | РЕАКЦИЯ и SHI SHOP.
 // Кнопки ведут в разделы мини-приложения SHI (@shi_media_bot). Пост с ✨, альбом или пост со своими кнопками не трогаем.
+// 03.12: если ✨ добавили в уже опубликованный пост, бот убирает свою панель (под постом без кнопок Telegram показывает комментарии).
 // Токен из секрета SHI_PANEL_TOKEN. Запросы от Telegram проверяются по заголовку secret_token.
 const TOKEN = Deno.env.get("SHI_PANEL_TOKEN") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -35,7 +36,13 @@ const PANEL = {
 };
 // Кнопка закреплённого поста (синяя кнопка в шапке канала)
 const PIN = { inline_keyboard: [[{ text: "SHI SHOP APP", url: APP }]] }; // 28.11: было «ОТКРЫТЬ SHI», название по её просьбе
-const FIX: Record<number, unknown> = { 1544: PANEL, 1529: PIN }; // уже опубликованные посты, которые нужно обновить
+const EMPTY = { inline_keyboard: [] };
+// уже опубликованные посты, которые нужно обновить. 1552: 03.12 она добавила ✨, панель убираем, чтобы открылись обсуждения
+const FIX: Record<number, unknown> = { 1544: PANEL, 1529: PIN, 1552: EMPTY };
+// «Наша» панель под постом: раскладка ссылок совпадает с PANEL или SHOP_PANEL (закреп и меню не считаются)
+// deno-lint-ignore no-explicit-any
+const sig = (m: any) => JSON.stringify((m?.inline_keyboard || []).map((r: any[]) => r.map((x) => x?.url || "")));
+const OURS = new Set([sig(PANEL), sig(SHOP_PANEL)]);
 
 async function secret(): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("panel:" + TOKEN));
@@ -59,9 +66,10 @@ Deno.serve(async (req) => {
     // Защита: вебхук ставим только боту панели, чтобы не перебить @shi_media_bot чужим токеном
     if (who?.result?.username !== "shi_panel_bot") return json({ ok: false, error: "wrong token", bot: who?.result?.username || null }, 400);
     const before = await tg("getWebhookInfo", {});
-    const r = await tg("setWebhook", { url: hook, secret_token: await secret(), allowed_updates: ["channel_post"] });
+    const r = await tg("setWebhook", { url: hook, secret_token: await secret(), allowed_updates: ["channel_post", "edited_channel_post"] });
     const me = await tg("getMe", {});
-    return json({ ok: r.ok, description: r.description, bot: me?.result?.username, previous_webhook: before?.result?.url || "(none)" });
+    const after = await tg("getWebhookInfo", {});
+    return json({ ok: r.ok, description: r.description, bot: me?.result?.username, previous_webhook: before?.result?.url || "(none)", allowed_updates: after?.result?.allowed_updates || null, pending: after?.result?.pending_update_count ?? null, last_error: after?.result?.last_error_message || null });
   }
   if (req.method === "GET" && url.searchParams.get("fix") === "1") {
     const who = await tg("getMe", {});
@@ -99,6 +107,15 @@ Deno.serve(async (req) => {
   if (req.headers.get("x-telegram-bot-api-secret-token") !== (await secret())) return new Response("forbidden", { status: 403 });
 
   const update = await req.json().catch(() => null);
+  // Правка поста: появился ✨ и под постом стоит наша панель, значит убираем панель
+  const e = update?.edited_channel_post;
+  if (e) {
+    const ec = e.chat?.id;
+    if (ec !== CHANNEL && ec !== SHOP) return new Response("ok");
+    const et = String(e.text || e.caption || "");
+    if (et.includes("✨") && OURS.has(sig(e.reply_markup))) await tg("editMessageReplyMarkup", { chat_id: ec, message_id: e.message_id, reply_markup: EMPTY });
+    return new Response("ok");
+  }
   const p = update?.channel_post;
   const chat = p?.chat?.id;
   if (!p || (chat !== CHANNEL && chat !== SHOP)) return new Response("ok");
