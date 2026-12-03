@@ -119,3 +119,7 @@ alter table desk_clients enable row level security;
 revoke all on desk_config from anon, authenticated;
 revoke all on desk_clients from anon, authenticated;
 -- Корзина в приложении включается строкой settings: desk_on = '1'.
+
+-- 03.12: метка источника клиента (ссылка t.me/shi_media_bot?start=ig|tg|app|site) и сбор комментариев канала.
+alter table desk_clients add column if not exists src text;
+-- desk_config: comments_chat_id = id группы обсуждений канала, comments_topic_id = ветка «Комментарии канала» (создаёт бот).

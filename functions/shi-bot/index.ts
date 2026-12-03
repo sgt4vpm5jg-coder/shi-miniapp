@@ -19,6 +19,11 @@ const BOT_ID = Number(TOKEN.split(":")[0] || 0);
 type Src = "shop" | "buyer" | "vip" | "other";
 const TAG: Record<Src, string> = { shop: "#магазин", buyer: "#байер", vip: "#vip", other: "#вопрос" };
 const ICON: Record<Src | "direct", string> = { shop: "🛍", buyer: "✈️", vip: "💎", other: "💬", direct: "💬" };
+// 03.12: откуда пришёл клиент. Ссылка t.me/shi_media_bot?start=ig → в его ветке метка #instagram.
+const FROM: Record<string, [string, string]> = { ig: ["#instagram", "Instagram"], tg: ["#канал", "Telegram-канал"], app: ["#приложение", "приложение SHI"], site: ["#сайт", "сайт"] };
+const ALIAS: Record<string, string> = { instagram: "ig", inst: "ig", insta: "ig", channel: "tg", telegram: "tg", kanal: "tg", miniapp: "app", web: "site" };
+const fromCode = (raw: unknown) => { const x = String(raw || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 16); const k = ALIAS[x] || x; return FROM[k] ? k : ""; };
+const fromLine = (code?: string | null) => (code && FROM[code] ? `Откуда: ${FROM[code][1]} ${FROM[code][0]}` : "");
 
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -57,12 +62,18 @@ async function sdb(path: string, init: RequestInit = {}) {
     return { ok: r.ok, data: t ? JSON.parse(t) : null };
   } catch { return { ok: false, data: null }; }
 }
+async function deskConf(): Promise<Record<string, string>> {
+  const r = await sdb("desk_config?select=key,value");
+  const o: Record<string, string> = {};
+  for (const x of r.data || []) o[x.key] = x.value;
+  return o;
+}
 async function deskChatId(): Promise<number> {
   const r = await sdb("desk_config?select=key,value&key=eq.chat_id");
   const v = Number(r.data?.[0]?.value || 0);
   return Number.isFinite(v) ? v : 0;
 }
-type Client = { tg_id: number; topic_id: number | null; greeted_at: string | null; last_order_at: string | null; orders: number };
+type Client = { tg_id: number; topic_id: number | null; greeted_at: string | null; last_order_at: string | null; orders: number; src?: string | null };
 type TgUser = { id: number; first_name?: string; last_name?: string; username?: string };
 
 async function getClient(id: number): Promise<Client | null> {
@@ -90,7 +101,7 @@ async function ensureTopic(chat: number, u: TgUser, c: Client, src: Src | "direc
   c.topic_id = id;
   await tg("sendMessage", {
     chat_id: chat, message_thread_id: id, parse_mode: "HTML", link_preview_options: { is_disabled: true },
-    text: `👤 ${userLink(u)}\nКлиент SHI. Отвечайте в этой ветке, ответ уйдёт клиенту от имени SHI.\nСообщение с точкой в начале клиент не увидит, это заметка для своих.`,
+    text: `👤 ${userLink(u)}\n${c.src && FROM[c.src] ? fromLine(c.src) + "\n" : ""}Клиент SHI. Отвечайте в этой ветке, ответ уйдёт клиенту от имени SHI.\nСообщение с точкой в начале клиент не увидит, это заметка для своих.`,
   });
   return id;
 }
@@ -251,6 +262,57 @@ async function fromDesk(m: any, chat: number) {
   }
 }
 
+// 03.12: комментарии из группы обсуждений канала → одна ветка «Комментарии канала» в рабочей группе.
+// Менеджер видит автора, текст и кнопку, которая открывает сам комментарий. Отвечают там же, под постом.
+const COMMENTS_TOPIC = "💬 Комментарии канала";
+async function commentsTopic(chat: number, conf: Record<string, string>, fresh = false): Promise<number | null> {
+  const have = Number(conf.comments_topic_id || 0);
+  if (have && !fresh) return have;
+  const t = await tg("createForumTopic", { chat_id: chat, name: COMMENTS_TOPIC });
+  const id = Number(t?.result?.message_thread_id || 0);
+  if (!t.ok || !id) { console.log("comments topic fail", String(t.description || "").slice(0, 120)); return null; }
+  if (fresh) {
+    await sdb("desk_config?key=eq.comments_topic_id", { method: "PATCH", body: JSON.stringify({ value: String(id) }), headers: { Prefer: "return=minimal" } });
+  } else {
+    const ins = await sdb("desk_config", { method: "POST", body: JSON.stringify({ key: "comments_topic_id", value: String(id) }), headers: { Prefer: "resolution=ignore-duplicates,return=representation" } });
+    if (!ins.data?.length) { // вторую ветку, созданную одновременно, убираем
+      await tg("deleteForumTopic", { chat_id: chat, message_thread_id: id });
+      const again = await sdb("desk_config?select=value&key=eq.comments_topic_id");
+      return Number(again.data?.[0]?.value || 0) || null;
+    }
+  }
+  conf.comments_topic_id = String(id);
+  await tg("sendMessage", { chat_id: chat, message_thread_id: id, text: "Сюда приходят комментарии из группы канала. Кнопка под сообщением открывает сам комментарий, отвечайте там. Сообщения в этой ветке никуда не уходят." });
+  return id;
+}
+// deno-lint-ignore no-explicit-any
+async function fromComments(m: any, chat: number, conf: Record<string, string>) {
+  if (m.is_automatic_forward) return; // сам пост канала, не комментарий
+  if (m.new_chat_members || m.left_chat_member || m.pinned_message || m.new_chat_title || m.new_chat_photo || m.delete_chat_photo || m.video_chat_started || m.video_chat_ended || m.forum_topic_created) return;
+  if (m.from?.id === BOT_ID) return;
+  if (m.sender_chat) return; // пишут от имени канала или группы: это свои
+  if (!m.from?.id || m.from.is_bot) return;
+  const u: TgUser = { id: m.from.id, first_name: m.from.first_name, last_name: m.from.last_name, username: m.from.username };
+  const body = String(m.text || m.caption || "").slice(0, 3000);
+  const thread = Number(m.message_thread_id || 0);
+  const base = m.chat.username ? `https://t.me/${m.chat.username}/` : `https://t.me/c/${String(m.chat.id).replace(/^-100/, "")}/`;
+  const link = base + m.message_id + (thread ? `?thread=${thread}` : "");
+  const send = (topic: number) => tg("sendMessage", {
+    chat_id: chat, message_thread_id: topic, parse_mode: "HTML", link_preview_options: { is_disabled: true },
+    text: `💬 <b>Комментарий в канале</b> #канал\n${userLink(u)}${body ? "\n\n" + esc(body) : ""}`,
+    reply_markup: { inline_keyboard: [[{ text: "Открыть комментарий", url: link }]] },
+  });
+  let topic = await commentsTopic(chat, conf);
+  if (!topic) return;
+  // В удалённую ветку Telegram молча кладёт сообщение в общий раздел, поэтому сначала проверяем, что ветка жива.
+  const probe = await tg("reopenForumTopic", { chat_id: chat, message_thread_id: topic });
+  if (!probe.ok && /invalid|not found|deleted/i.test(String(probe.description || ""))) { topic = await commentsTopic(chat, conf, true); if (!topic) return; }
+  let r = await send(topic);
+  if (!r.ok && threadGone(r.description)) { topic = await commentsTopic(chat, conf, true); if (!topic) return; r = await send(topic); }
+  if (!r.ok) { console.log("comments fail", String(r.description || "").slice(0, 120)); return; }
+  if (!m.text) await tg("copyMessage", { chat_id: chat, message_thread_id: topic, from_chat_id: m.chat.id, message_id: m.message_id }); // фото, видео, стикер
+}
+
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   const origin = req.headers.get("origin") || "";
@@ -278,9 +340,11 @@ Deno.serve(async (req) => {
   const m = update?.message;
   if (!m?.chat?.id) return new Response("ok");
   try {
-    const chat = await deskChatId();
+    const conf = await deskConf();
+    const chat = Number(conf.chat_id || 0) || 0;
     if (m.chat.type !== "private") {
       if (chat && m.chat.id === chat) await fromDesk(m, chat);
+      else if (chat && Number(conf.comments_chat_id || 0) === m.chat.id) await fromComments(m, chat, conf);
       return new Response("ok");
     }
     const text = String(m.text || "").trim();
@@ -298,6 +362,16 @@ Deno.serve(async (req) => {
       const caption = "<b>SHI</b> · <i>independent beauty media</i>\nМедиа, косметика и байер в одном приложении.";
       const r = await tg("sendPhoto", { chat_id: m.chat.id, photo: COVER, caption, parse_mode: "HTML", reply_markup: kb });
       if (!r.ok) await tg("sendMessage", { chat_id: m.chat.id, text: caption, parse_mode: "HTML", reply_markup: kb });
+      // Пришёл по ссылке с меткой (Instagram, канал…): запоминаем источник и зовём написать менеджеру.
+      const code = fromCode(text.split(/\s+/)[1]);
+      if (code && chat && m.from?.id && !m.from.is_bot) {
+        const c = await getClient(m.from.id);
+        if (c && c.src !== code) {
+          await sdb(`desk_clients?tg_id=eq.${m.from.id}`, { method: "PATCH", body: JSON.stringify({ src: code }), headers: { Prefer: "return=minimal" } });
+          if (c.topic_id) await tg("sendMessage", { chat_id: chat, message_thread_id: c.topic_id, text: `↪️ Клиент пришёл по ссылке. ${fromLine(code)}` });
+        }
+        await tg("sendMessage", { chat_id: m.chat.id, text: "Здравствуйте! Напишите ваш вопрос прямо сюда, менеджер SHI ответит вам в этом чате." });
+      }
       return new Response("ok");
     }
     if (text === "/desk_test") { // проверка нового вида «магазин первым» до включения для всех
