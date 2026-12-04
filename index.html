@@ -594,9 +594,14 @@ const bRows=()=>S.bcart.map(c=>({c,p:bFind(c.id)})).filter(x=>x.p);
 const bCount=()=>bRows().reduce((n,x)=>n+x.c.qty,0);
 function bTotal(){ let sum=0,req=0; bRows().forEach(({c,p})=>{ const pr=bPrice(p,c.sel); if(pr==null) req++; else sum+=pr*c.qty; }); return {sum:r2(sum),req}; }
 const bKey=(id,sel)=>id+'|'+(sel||[]).join(',');
-function btile(p){ const ph=(p.photos||[])[0];
-  return `<button class="tile" onclick="SHI.go(${js('#/b/'+p.id)})"><div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:''}></div>
-   <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc((bFrom(p)&&p.price_eur!=null?'от ':'')+eur(p.price_eur))}</span></button>`; }
+// Карточка витрины как в магазине: фото листаются свайпом, снизу быстрые кнопки
+function bqBtn(p){ const id=String(p.id); if(bOpts(p).length) return `<button class="tqa" onclick="SHI.go(${js('#/b/'+id)})">ВЫБРАТЬ</button>`;
+  const c=S.bcart.find(x=>bKey(x.id,x.sel)===bKey(id,[])); return c?`<button class="tqa in" onclick="SHI.go('#/bcart')">В КОРЗИНЕ · ${c.qty}</button>`:`<button class="tqa" onclick="SHI.bqadd(${js(id)})">В КОРЗИНУ</button>`; }
+function btile(p){ const id=String(p.id);
+  return `<div class="tile qt"><div class="tl" role="link" tabindex="0" onclick="SHI.go(${js('#/b/'+id)})">${swPh(p)}
+   <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc((bFrom(p)&&p.price_eur!=null?'от ':'')+eur(p.price_eur))}</span></div>
+   <div class="tq">${bqBtn(p)}<button class="tqq" aria-label="Спросить о товаре" onclick="SHI.bask(${js(id)})">${ic.chat('#1A1715')}</button></div></div>`; }
+SHI.bqadd=id=>{ const p=bFind(id); if(!p||bOpts(p).length) return; const c=S.bcart.find(x=>bKey(x.id,x.sel)===bKey(id,[])); if(c) c.qty=Math.min(20,c.qty+1); else if(S.bcart.length<30) S.bcart.push({id,qty:1,sel:[]}); saveBCart(); buzz(); const y=window.scrollY, h0=document.documentElement.scrollHeight; render(true); window.scrollTo(0,y+(document.documentElement.scrollHeight-h0)); };
 function vBuyer(){ const n=bCount(), t=bTotal();
   const bar=n?`<button class="bbar" onclick="SHI.go('#/bcart')"><span>Корзина BUYER · ${n}</span><span>${esc(eur(t.sum))} →</span></button>`:'';
   const grid=S.bp.length?`<div class="head-row"><b>ВИТРИНА</b><span>${S.bp.length} ${plural(S.bp.length)}</span></div><div class="grid">${S.bp.map(btile).join('')}</div>`:'';
@@ -680,7 +685,7 @@ function render(keep){
   const r=parse(); chrome(r); const app=document.getElementById('app');
   app.innerHTML= r.view==='media'?vMedia(): r.view==='about'?vPage('media'): r.view==='shop'?vShop(): r.view==='cart'?(desk()?vCart():vShop()): r.view==='product'?vProduct(r.id): r.view==='search'?vSearch(): r.view==='help'?vHelp(): r.view==='buyer'?vBuyer(): r.view==='bproduct'?vBProduct(r.id): r.view==='bcart'?vBCart(): r.view==='border'?vBOrder(): vPage(r.view);
   if(r.view==='border') bindBOrder();
-  if((r.view==='bproduct'||r.view==='bcart')&&keep===true) return;
+  if((r.view==='bproduct'||r.view==='bcart'||r.view==='buyer')&&keep===true) return;
   if(r.view==='cart'){ const n=document.getElementById('note'); if(n) n.oninput=()=>{ S.note=n.value; }; if(keep===true) return; }
   if(r.view==='search'){ const i=document.getElementById('q'); i.focus(); i.oninput=()=>{S.q=i.value; const pos=i.selectionStart; render(); const n=document.getElementById('q'); n.setSelectionRange(pos,pos);}; }
   if(r.view!=='search') window.scrollTo(0,0);
