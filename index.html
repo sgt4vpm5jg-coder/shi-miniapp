@@ -162,6 +162,8 @@ nav.bottom svg{width:22px;height:22px}
 .fchip{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:6px 10px;border-radius:14px;background:var(--pill)}
 .fchip b{font-weight:400;opacity:.6}
 .fchip.reset{background:none;text-decoration:underline;font-weight:500;color:var(--grey)}
+.fchip.lnkc{background:none;border:1px solid rgba(26,23,21,.25);font-weight:500}
+.fchips .lnkt{flex-basis:100%;font-size:12px;line-height:17px;color:#4a4540;word-break:break-all;user-select:all;-webkit-user-select:all}
 .sheet-bg{position:fixed;inset:0;background:rgba(26,23,21,.45);z-index:40;opacity:0;transition:opacity .2s}
 .sheet-bg.open{opacity:1}
 .sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,100%);width:100%;max-width:520px;max-height:84vh;background:#fff;border-radius:16px 16px 0 0;z-index:41;display:flex;flex-direction:column;transition:transform .25s ease}
@@ -387,6 +389,7 @@ function vShop(){
   const promos=bannersOf('shop').map(b=>`<div class="promo" style="background-image:url('${esc(b.media_url)}')" ${b.link?`onclick="SHI.openLink(${js(b.link)})"`:''}><div><b>${esc(b.title||'')}</b>${b.subtitle?`<small>${esc(b.subtitle)}</small>`:''}</div></div>`).join('');
   const chips=[]; if(f.cat!=='Все') chips.push(`<button class="fchip" onclick="SHI.pick('Все')">${esc(catLabel)} <b>✕</b></button>`); if(f.brand) chips.push(`<button class="fchip" onclick="SHI.brand(null)">${esc(f.brand)} <b>✕</b></button>`);
   if(chips.length>1) chips.push(`<button class="fchip reset" onclick="SHI.resetAll()">Сбросить всё</button>`);
+  if(chips.length) chips.push(`<button class="fchip lnkc" onclick="SHI.copyFilter(this)">Скопировать ссылку</button>`);
   const sf=shopFirst(), clean=f.cat==='Все'&&!f.brand;
   return `${sf&&clean?shopHero():''}${promos&&!sf?`<div class="promos">${promos}</div>`:''}
    <div class="navbar"><button class="nbtn ${f.cat!=='Все'?'on':''}" onclick="SHI.sheet('cats')"><span>${esc(catLabel)}</span>${chev}</button>
@@ -467,11 +470,23 @@ function vProduct(id){
 }
 // Ссылка на товар для кнопки под постом: t.me/<бот>?startapp=p_<id> открывает приложение сразу на карточке.
 const PID=/^[A-Za-z0-9_-]{1,64}$/;
-SHI.copyLink=async(id,el)=>{ if(!PID.test(id)) return; const u='https://t.me/'+BOT+'?startapp=p_'+id; let ok=false;
+SHI.copyFilter=el=>copyText(filterLink(),el,'Скопировать ссылку');
+SHI.copyLink=(id,el)=>{ if(!PID.test(id)) return; return copyText('https://t.me/'+BOT+'?startapp=p_'+id,el,'Скопировать ссылку'); };
+// Ссылка на подборку каталога (бренд, категория, подкатегория): startapp=f_<base64url от «категория\nподкатегория\nбренд»>.
+const b64u={enc:x=>{ let o=''; new TextEncoder().encode(x).forEach(c=>o+=String.fromCharCode(c)); return btoa(o).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); },
+  dec:x=>{ try{ const a=atob(x.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-x.length%4)%4)); return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(a,c=>c.charCodeAt(0))); }catch(e){ return null; } }};
+const filterLink=()=>{ const f=S.filter; return 'https://t.me/'+BOT+'?startapp=f_'+b64u.enc([f.cat==='Все'?'':f.cat,f.sub||'',f.brand||''].join('\n')); };
+// Применить подборку из ссылки: берём только то, что реально есть в каталоге; если вышло пусто, показываем весь каталог.
+function applyStartFilter(){ const raw=S.startFilter; S.startFilter=null; if(!raw) return; const t=b64u.dec(raw); if(t==null) return; const [c,sb,b]=t.split('\n'); const f={cat:'Все',sub:null,brand:null};
+  const tree=catTree(); const eq=(x,y)=>String(x).toLowerCase()===String(y).toLowerCase();
+  if(c){ const node=tree.find(n=>eq(n.name,c)); if(node){ f.cat=node.name; if(sb){ const s2=node.subs.find(([n])=>eq(n,sb)); if(s2) f.sub=s2[0]; } } else if(c==='Новинки'||(c==='Лимитки'&&S.products.some(p=>p.is_limited))) f.cat=c; }
+  if(b){ const br=brandList().find(([n])=>eq(n,b)); if(br) f.brand=br[0]; }
+  S.filter=f; if(!filtered().length) S.filter={cat:'Все',sub:null,brand:null}; }
+async function copyText(u,el,label){ let ok=false;
   try{ await navigator.clipboard.writeText(u); ok=true; }catch(e){ try{ const t=document.createElement('textarea'); t.value=u; t.setAttribute('readonly',''); t.style.cssText='position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(t); t.select(); t.setSelectionRange(0,u.length); ok=document.execCommand('copy'); t.remove(); }catch(e2){} }
   buzz(); if(!el||!el.isConnected) return;
-  if(ok){ el.textContent='Ссылка скопирована'; setTimeout(()=>{ if(el.isConnected) el.textContent='Скопировать ссылку'; },2000); }
-  else { const sp=document.createElement('span'); sp.className='lnkt'; sp.textContent=u; el.replaceWith(sp); } };
+  if(ok){ el.textContent='Ссылка скопирована'; setTimeout(()=>{ if(el.isConnected) el.textContent=label; },2000); }
+  else { const sp=document.createElement('span'); sp.className='lnkt'; sp.textContent=u; el.replaceWith(sp); } }
 function stickyHtml(p){ const id=String(p.id);
   if(!desk()) return `<div class="sticky"><button class="btn full" onclick="SHI.writeTo(${js(askText(p))})">НАПИСАТЬ О ТОВАРЕ</button></div>`;
   const inCart=S.cart.find(c=>c.id===id);
@@ -550,10 +565,12 @@ function render(keep){
   if(!s&&tg&&tg.initDataUnsafe) s=tg.initDataUnsafe.start_param; const ok=['media','shop','buyer','partners','about','help'];
   const pm=s&&/^p_([A-Za-z0-9_-]{1,64})$/.exec(s);
   if(pm){ try{ const b=location.pathname+location.search; history.replaceState(null,'',b+'#/shop'); history.pushState(null,'',b+'#/p/'+pm[1]); }catch(e){} return; }
+  const fm=s&&/^f_([A-Za-z0-9_-]{1,300})$/.exec(s);
+  if(fm){ S.startFilter=fm[1]; try{ history.replaceState(null,'',location.pathname+location.search+'#/shop'); }catch(e){} return; }
   if(s&&ok.includes(s)){ try{ history.replaceState(null,'',location.pathname+location.search+(s==='about'?'#/media/about':'#/'+s)); }catch(e){} } })();
 document.getElementById('btnSearch').onclick=()=>SHI.go('#/search');
 window.addEventListener('hashchange',()=>{closeSheet(); if(parse().view!=='cart'){ S.done=null; S.err=''; } render();});
-load().then(render).catch(e=>{document.getElementById('app').innerHTML='<div class="empty">Не получилось загрузить каталог. Попробуйте открыть ещё раз.</div>';console.error(e);});
+load().then(()=>{ applyStartFilter(); render(); }).catch(e=>{document.getElementById('app').innerHTML='<div class="empty">Не получилось загрузить каталог. Попробуйте открыть ещё раз.</div>';console.error(e);});
 })();
 </script>
 </body>
