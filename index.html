@@ -166,6 +166,7 @@ nav.bottom svg{width:22px;height:22px}
 /* SHI BUYER: витрина под заказ */
 .bbar{display:flex;justify-content:space-between;align-items:center;gap:10px;width:calc(100% - 40px);margin:14px 20px 0;padding:14px 16px;border-radius:14px;background:var(--ink,#1A1715);color:#fff;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
 .bown{margin:16px 20px 6px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.page.bhead{padding-bottom:2px}.bhead~.banner{margin-top:22px}
 .bown b{font-size:15px}.bown span{font-size:13px;line-height:19px;color:#4a4540}
 .info .pnote{font-size:12px;color:var(--grey);margin-top:-2px}
 .opts{display:flex;flex-direction:column;gap:6px;margin-top:10px}
@@ -368,7 +369,7 @@ function vMedia(){
    <div class="row"><button class="btn white" onclick="SHI.go('#/shop')">SHI SHOP →</button><button class="btn lw" onclick="SHI.go('#/media/about')">${esc(b.button_text||'О НАС')}</button></div></div></section>
    <section class="strip"><div class="hd"><b>НОВИНКИ SHI SHOP</b><button onclick="SHI.go('#/shop')">ВСЕ →</button></div><div class="sc">${S.products.slice(0,8).map(tile).join('')}</div></section>`;
 }
-function vPage(key){
+function vPage(key,parts){
   const p=S.pages[key]||{}; const b=bannersOf(key==='media'?'media':key)[key==='media'?1:0]||bannersOf(key)[0];
   // 25.11 вечер по её просьбе: блоки с кнопкой показываем плашками с названием, по нажатию шторка с описанием и кнопкой
   S.curPage=p;
@@ -377,9 +378,13 @@ function vPage(key){
     :`<div class="card ${c.dark?'dark':''}"><b>${esc(c.title)}</b><span>${esc(c.text)}</span></div>`).join('');
   const oneCol=(p.cards||[]).some(c=>!c.button&&(c.text||'').length>140);
   const btns=(p.buttons||[]).map((x,i)=>`<button class="btn ${i?'line':''}" onclick="${x.url?`SHI.openLink(${js(x.url)})`:(key==='partners'&&desk()?`SHI.writeUser(${js(S.settings.editor_username||'shiwithme')},${js('Здравствуйте! Пишу из '+(p.title||'SHI'))})`:`SHI.writeTo(${js('Здравствуйте! Пишу из '+(p.title||'SHI'))},${js(key==='buyer'?'buyer':'other')})`)}">${esc(x.label||'НАПИСАТЬ')}</button>`).join('');
-  return `${b?`<div class="banner" ${b.media_type==='image'?`style="background-image:url('${esc(b.media_url)}')"`:''}>${b.media_type==='video'?media(b):''}</div>`:''}
-   <section class="page"><h2>${esc(p.title||'')}</h2>${p.subtitle?`<div class="sub">${esc(p.subtitle)}</div>`:''}
-   ${p.body?`<div class="body">${esc(p.body)}</div>`:''}${cards?`<div class="cards ${oneCol?'one':''}">${cards}</div>`:''}${btns?`<div class="row" style="margin-top:6px">${btns}</div>`:''}</section>`;
+  const banner=b?`<div class="banner" ${b.media_type==='image'?`style="background-image:url('${esc(b.media_url)}')"`:''}>${b.media_type==='video'?media(b):''}</div>`:'';
+  const head=`<h2>${esc(p.title||'')}</h2>${p.subtitle?`<div class="sub">${esc(p.subtitle)}</div>`:''}
+   ${p.body?`<div class="body">${esc(p.body)}</div>`:''}`;
+  const rest=`${cards?`<div class="cards ${oneCol?'one':''}">${cards}</div>`:''}${btns?`<div class="row" style="margin-top:6px">${btns}</div>`:''}`;
+  if(parts) return {banner,head,rest};
+  return `${banner}
+   <section class="page">${head}${rest}</section>`;
 }
 function tile(p){ const ph=(p.photos||[])[0];
   return `<button class="tile" onclick="SHI.go(${js('#/p/'+p.id)})"><div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:''}>${p.is_limited?'<span class="tag">ЛИМИТКА</span>':''}</div>
@@ -606,7 +611,10 @@ function vBuyer(){ const n=bCount(), t=bTotal();
   const bar=n?`<button class="bbar" onclick="SHI.go('#/bcart')"><span>Корзина BUYER · ${n}</span><span>${esc(eur(t.sum))} →</span></button>`:'';
   const grid=S.bp.length?`<div class="head-row"><b>ВИТРИНА</b><span>${S.bp.length} ${plural(S.bp.length)}</span></div><div class="grid">${S.bp.map(btile).join('')}</div>`:'';
   const own=`<div class="bown"><b>Не нашли то, что искали?</b><span>Пришлите ссылку или название. Посчитаем обычный выкуп и VIP, найдём и привезём.</span><button class="btn full" onclick="SHI.go('#/border')">ЗАКАЗАТЬ СВОЙ ТОВАР</button></div>`;
-  return vPage('buyer')+bar+grid+own; }
+  // 05.12 по её просьбе: когда на витрине есть товары, они идут сразу под названием раздела, а фото и плашки с условиями ниже
+  if(!grid) return vPage('buyer')+bar+own;
+  const v=vPage('buyer',true);
+  return `<section class="page bhead">${v.head}</section>${bar}${grid}${v.banner}${v.rest?`<section class="page brest">${v.rest}</section>`:''}${own}`; }
 function vBProduct(id){ const p=bFind(id); if(!p) return '<div class="empty">Товар не найден</div>';
   const ph=(p.photos||[]).filter(Boolean); const sel=S.bsel[p.id]||(S.bsel[p.id]=bOpts(p).map(()=>0));
   const gal=ph.map(u=>`<img src="${esc(u)}" alt="">`).join('');
