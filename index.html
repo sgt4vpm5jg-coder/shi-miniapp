@@ -184,6 +184,7 @@ nav.bottom svg{width:22px;height:22px}
   .bcalc .ln.t{font-size:15px;font-weight:700;color:inherit;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)}
 .bcalc p{font-size:12px;line-height:17px;color:var(--grey);margin-top:8px}
 .bcalc .btn{margin-top:12px}
+.bcalc.bin{margin:14px 0 4px}.bcalc .ln.q{align-items:center;line-height:30px;margin-bottom:6px;padding-bottom:8px;border-bottom:1px solid var(--line);color:inherit;font-weight:500}
 .bform{padding:4px 20px 0;display:flex;flex-direction:column;gap:10px}
 .bform label{display:flex;flex-direction:column;gap:5px;min-width:0;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--grey)}
 .bform input{width:100%;min-width:0;box-sizing:border-box;font:500 16px/22px var(--sans);padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;outline:none;color:var(--ink);text-transform:none;letter-spacing:0}
@@ -271,7 +272,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const js=x=>esc(JSON.stringify(x));
 const priceOf=p=>p.price==null&&p.is_gift?'Подарок к покупке':rub(p.price);
 const rub=n=>n==null?'Цена по запросу':Number(n).toLocaleString('ru-RU').replace(/ | /g,' ')+' ₽';
-const S={bp:[],bcart:[],bsel:{},bo:{what:'',shade:'',size:'',qty:'1',when:'',price:''},products:[],banners:[],pages:{},settings:{},filter:{cat:'Все',sub:null,brand:null},q:'',cart:[],note:'',err:'',done:null,busy:false,req:null};
+const S={bp:[],bcart:[],bsel:{},bqn:{},bo:{what:'',shade:'',size:'',qty:'1',when:'',price:''},products:[],banners:[],pages:{},settings:{},filter:{cat:'Все',sub:null,brand:null},q:'',cart:[],note:'',err:'',done:null,busy:false,req:null};
 
 async function rest(table,params){
   const r=await fetch(`${cfg.supabaseUrl}/rest/v1/${table}?${params}`,{headers:{apikey:cfg.supabaseAnonKey,Authorization:'Bearer '+cfg.supabaseAnonKey}});
@@ -583,6 +584,16 @@ const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
 const bnum=(k,d)=>{ const v=parseFloat(String(S.settings[k]==null?'':S.settings[k]).replace(',','.')); return Number.isFinite(v)&&v>=0?v:d; };
 // Ставки по ТЗ от 30.11, меняются в настройках (таблица settings)
 const BR=()=>({fee:bnum('buyer_fee_pct',15),min:bnum('buyer_fee_min',20),vipMin:bnum('buyer_vip_min',150),vipA:bnum('buyer_vip_pct_min',50),vipB:bnum('buyer_vip_pct_max',100),fx:bnum('buyer_fx_pct',3)});
+// Режим «Рассчитать цену» (05.12, включается в админке): на витрине цены нет, расчёт виден внутри карточки товара.
+const bCalcMode=()=>String(S.settings.buyer_calc_mode==null?'':S.settings.buyer_calc_mode).trim()==='1';
+// Курс для показа в рублях (₽ за 1 €), задаётся в админке. Пусто или 0: суммы показываются в евро, как раньше.
+const bRate=()=>{ const v=bnum('buyer_rate_rub',0); return v>0&&v<100000?v:0; };
+const rubN=n=>Math.round(n*bRate());
+const rubF=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:0}).replace(/[\u00a0\u202f]/g,' ')+' ₽';
+// bm: сумма в валюте показа; bmSum: итог как сумма округлённых строк, чтобы строки расчёта сходились с итогом
+const bm=n=>n==null?'Цена по запросу':(bRate()?rubF(rubN(n)):eur(n));
+const bmSum=(...a)=>bRate()?rubF(a.reduce((x,y)=>x+rubN(y),0)):eur(r2(a.reduce((x,y)=>x+y,0)));
+const bAp=()=>bRate()?'≈ ':'';
 // Клиент платит SHI = товары + комиссия SHI + сбор за обмен валюты (от стоимости товаров). Доставку считает менеджер.
 function buyerCalc(sum){ const r=BR(); sum=r2(sum); const fx=r2(sum*r.fx/100), fee=Math.max(r2(sum*r.fee/100),r.min);
   return {sum,fx,fee,std:r2(sum+fee+fx),vipOk:sum>=r.vipMin,vipA:r2(sum+r2(sum*r.vipA/100)+fx),vipB:r2(sum+r2(sum*r.vipB/100)+fx),r}; }
@@ -600,15 +611,17 @@ const bCount=()=>bRows().reduce((n,x)=>n+x.c.qty,0);
 function bTotal(){ let sum=0,req=0; bRows().forEach(({c,p})=>{ const pr=bPrice(p,c.sel); if(pr==null) req++; else sum+=pr*c.qty; }); return {sum:r2(sum),req}; }
 const bKey=(id,sel)=>id+'|'+(sel||[]).join(',');
 // Карточка витрины как в магазине: фото листаются свайпом, снизу быстрые кнопки
-function bqBtn(p){ const id=String(p.id); if(bOpts(p).length) return `<button class="tqa" onclick="SHI.go(${js('#/b/'+id)})">ВЫБРАТЬ</button>`;
+function bqBtn(p){ const id=String(p.id);
+  if(bCalcMode()){ const n=S.bcart.filter(x=>x.id===id).reduce((a,x)=>a+x.qty,0); return n?`<button class="tqa in" onclick="SHI.go('#/bcart')">В КОРЗИНЕ · ${n}</button>`:`<button class="tqa" onclick="SHI.go(${js('#/b/'+id)})">РАССЧИТАТЬ ЦЕНУ</button>`; }
+  if(bOpts(p).length) return `<button class="tqa" onclick="SHI.go(${js('#/b/'+id)})">ВЫБРАТЬ</button>`;
   const c=S.bcart.find(x=>bKey(x.id,x.sel)===bKey(id,[])); return c?`<button class="tqa in" onclick="SHI.go('#/bcart')">В КОРЗИНЕ · ${c.qty}</button>`:`<button class="tqa" onclick="SHI.bqadd(${js(id)})">В КОРЗИНУ</button>`; }
 function btile(p){ const id=String(p.id);
   return `<div class="tile qt"><div class="tl" role="link" tabindex="0" onclick="SHI.go(${js('#/b/'+id)})">${swPh(p)}
-   <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span><span class="pr">${esc((bFrom(p)&&p.price_eur!=null?'от ':'')+eur(p.price_eur))}</span></div>
+   <span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span>${bCalcMode()?'':`<span class="pr">${esc((bFrom(p)&&p.price_eur!=null?'от ':'')+bm(p.price_eur))}</span>`}</div>
    <div class="tq">${bqBtn(p)}<button class="tqq" aria-label="Спросить о товаре" onclick="SHI.bask(${js(id)})">${ic.chat('#1A1715')}</button></div></div>`; }
 SHI.bqadd=id=>{ const p=bFind(id); if(!p||bOpts(p).length) return; const c=S.bcart.find(x=>bKey(x.id,x.sel)===bKey(id,[])); if(c) c.qty=Math.min(20,c.qty+1); else if(S.bcart.length<30) S.bcart.push({id,qty:1,sel:[]}); saveBCart(); buzz(); const y=window.scrollY, h0=document.documentElement.scrollHeight; render(true); window.scrollTo(0,y+(document.documentElement.scrollHeight-h0)); };
 function vBuyer(){ const n=bCount(), t=bTotal();
-  const bar=n?`<button class="bbar" onclick="SHI.go('#/bcart')"><span>Корзина BUYER · ${n}</span><span>${esc(eur(t.sum))} →</span></button>`:'';
+  const bar=n?`<button class="bbar" onclick="SHI.go('#/bcart')"><span>Корзина BUYER · ${n}</span><span>${esc(bm(t.sum))} →</span></button>`:'';
   const grid=S.bp.length?`<div class="head-row"><b>ВИТРИНА</b><span>${S.bp.length} ${plural(S.bp.length)}</span></div><div class="grid">${S.bp.map(btile).join('')}</div>`:'';
   const own=`<div class="bown"><b>Не нашли то, что искали?</b><span>Пришлите ссылку или название. Посчитаем обычный выкуп и VIP, найдём и привезём.</span><button class="btn full" onclick="SHI.go('#/border')">ЗАКАЗАТЬ СВОЙ ТОВАР</button></div>`;
   // 05.12 по её просьбе: когда на витрине есть товары, они идут сразу под названием раздела, а фото и плашки с условиями ниже
@@ -620,45 +633,58 @@ function vBProduct(id){ const p=bFind(id); if(!p) return '<div class="empty">Т�
   const gal=ph.map(u=>`<img src="${esc(u)}" alt="">`).join('');
   const th=ph.length>1?`<div class="thumbs">${ph.map((u,i)=>`<button class="${i?'':'on'}" onclick="SHI.slide(${i})" style="background-image:url('${esc(u)}')"></button>`).join('')}</div>`:'';
   setTimeout(()=>{const g=document.querySelector('.gallery'); if(g) g.onscroll=()=>{const i=Math.round(g.scrollLeft/g.clientWidth); const c=document.querySelector('.counter'); if(c) c.textContent=`${i+1} / ${ph.length}`; document.querySelectorAll('.thumbs button').forEach((b,k)=>b.classList.toggle('on',k===i));};},0);
-  const opts=bOpts(p).map((o,i)=>`<div class="ol">${esc(o.name)}</div><div class="ov">${o.values.map((v,k)=>`<button class="opt ${sel[i]===k?'on':''}" onclick="SHI.bopt(${js(String(p.id))},${i},${k})">${esc(ovL(v))}${ovP(v)!=null?' · '+esc(eur(ovP(v))):''}</button>`).join('')}</div>`).join('');
+  const opts=bOpts(p).map((o,i)=>`<div class="ol">${esc(o.name)}</div><div class="ov">${o.values.map((v,k)=>`<button class="opt ${sel[i]===k?'on':''}" onclick="SHI.bopt(${js(String(p.id))},${i},${k})">${esc(ovL(v))}${ovP(v)!=null&&!bCalcMode()?' · '+esc(bm(ovP(v))):''}</button>`).join('')}</div>`).join('');
   return `<div class="gwrap"><div class="gallery">${gal||'<div></div>'}</div>${ph.length>1?`<span class="counter">1 / ${ph.length}</span>`:''}</div>${th}
    <section class="info"><span class="br">${esc(p.brand)}</span><h3>${esc(p.title)}</h3>
-   <div class="price" id="bprice">${esc(eur(bPrice(p,sel)))}<span class="tag">ПОД ЗАКАЗ</span></div>
-   ${p.price_note?`<div class="pnote">${esc(p.price_note)}</div>`:''}
+   ${bCalcMode()?'<div class="price"><span class="tag">ПОД ЗАКАЗ</span></div>':`<div class="price" id="bprice">${esc(bm(bPrice(p,sel)))}<span class="tag">ПОД ЗАКАЗ</span></div>
+   ${p.price_note&&!bRate()?`<div class="pnote">${esc(p.price_note)}</div>`:''}`}
    ${opts?`<div class="opts">${opts}</div>`:''}
+   ${bCalcMode()?`<div id="bcalcbox">${bCardCalc(p)}</div>`:''}
    ${p.description?`<div class="desc">${esc(p.description)}</div>`:''}
    ${p.brand_note?`<div class="bnote"><b>О бренде</b>${esc(p.brand_note)}</div>`:''}
    ${PID.test(String(p.id))?`<button class="lnk" onclick="SHI.copyBLink(${js(String(p.id))},this)">Скопировать ссылку</button>`:''}</section>
    ${bSticky(p)}`; }
+// Расчёт внутри карточки (режим «Рассчитать цену»): количество, товар, услуга SHI, обмен, итог
+const bQn=id=>Math.min(20,Math.max(1,Math.floor(+S.bqn[id]||1)));
+function bCardCalc(p){ const id=String(p.id), q=bQn(id), pr=bPrice(p,S.bsel[id]);
+  const qty=`<div class="ln q"><span>Количество</span><span class="cqty"><button aria-label="Меньше" onclick="SHI.bpq(${js(id)},-1)">−</button><b>${q}</b><button aria-label="Больше" onclick="SHI.bpq(${js(id)},1)">+</button></span></div>`;
+  if(pr==null) return `<div class="bcalc bin"><h4>Расчёт цены</h4>${qty}<p>Цену этого товара рассчитает менеджер. Добавьте товар в корзину и отправьте запрос.</p></div>`;
+  const c=buyerCalc(r2(pr*q));
+  return `<div class="bcalc bin"><h4>Расчёт цены</h4>${qty}${calcLines(c,false)}<p>Доставку рассчитает менеджер.</p></div>`; }
+SHI.bpq=(id,d)=>{ const p=bFind(id); if(!p) return; S.bqn[id]=Math.min(20,Math.max(1,bQn(id)+d)); const b=document.getElementById('bcalcbox'); if(b) b.innerHTML=bCardCalc(p); };
 function bSticky(p){ const id=String(p.id), sel=S.bsel[id]||[]; const inCart=S.bcart.find(c=>bKey(c.id,c.sel)===bKey(id,sel));
-  return `<div class="sticky two">${inCart?`<button class="btn full" onclick="SHI.go('#/bcart')">В КОРЗИНЕ BUYER · ${inCart.qty} →</button>`:`<button class="btn full" onclick="SHI.badd(${js(id)})">В КОРЗИНУ BUYER</button>`}<button class="btn line ask" onclick="SHI.bask(${js(id)})">СПРОСИТЬ</button></div>`; }
+  return `<div class="sticky two">${inCart?`<button class="btn full" onclick="SHI.go('#/bcart')">В КОРЗИНЕ BUYER · ${inCart.qty} →</button>`:`<button class="btn full" onclick="SHI.badd(${js(id)})">${bCalcMode()?'ДОБАВИТЬ В КОРЗИНУ':'В КОРЗИНУ BUYER'}</button>`}<button class="btn line ask" onclick="SHI.bask(${js(id)})">СПРОСИТЬ</button></div>`; }
 SHI.bopt=(id,i,k)=>{ const p=bFind(id); if(!p) return; const sel=S.bsel[id]||(S.bsel[id]=bOpts(p).map(()=>0)); sel[i]=k; const y=window.scrollY; render(true); window.scrollTo(0,y); };
 SHI.badd=id=>{ const p=bFind(id); if(!p) return; const sel=(S.bsel[id]||[]).slice(); const c=S.bcart.find(x=>bKey(x.id,x.sel)===bKey(id,sel));
-  if(c) c.qty=Math.min(20,c.qty+1); else if(S.bcart.length<30) S.bcart.push({id,qty:1,sel}); saveBCart(); buzz(); const st=document.querySelector('.sticky'); if(st) st.outerHTML=bSticky(p); };
+  const q=bCalcMode()?bQn(id):1;
+  if(c) c.qty=Math.min(20,c.qty+q); else if(S.bcart.length<30) S.bcart.push({id,qty:q,sel}); saveBCart(); buzz(); const st=document.querySelector('.sticky'); if(st) st.outerHTML=bSticky(p); };
 SHI.bqty=(k,d)=>{ const c=S.bcart[k]; if(!c) return; c.qty+=d; if(c.qty<1) S.bcart.splice(k,1); else c.qty=Math.min(20,c.qty); saveBCart(); const y=window.scrollY; render(true); window.scrollTo(0,y); };
 SHI.bask=id=>{ const p=bFind(id); if(!p) return; const o=bOptText(p,S.bsel[id]); SHI.writeTo('Здравствуйте! Вопрос по товару SHI BUYER: '+(p.brand?p.brand+' ':'')+p.title+(o?' ('+o+')':'')+'.','buyer'); };
 SHI.copyBLink=(id,el)=>{ if(!PID.test(id)) return; return copyText('https://t.me/'+BOT+'?startapp=bp_'+id,el,'Скопировать ссылку'); };
-const calcLines=(c,vip)=>vip
-  ?`<div class="ln"><span>Товары</span><span>${esc(eur(c.sum))}</span></div><div class="ln"><span>Комиссия SHI ${c.r.vipA}–${c.r.vipB}%</span><span>${esc(eur(r2(c.sum*c.r.vipA/100)))} – ${esc(eur(r2(c.sum*c.r.vipB/100)))}</span></div><div class="ln"><span>Обмен валюты ${c.r.fx}%</span><span>${esc(eur(c.fx))}</span></div><div class="ln t"><span>Стоимость выкупа</span><span>${esc(eur(c.vipA))} – ${esc(eur(c.vipB))}</span></div>`
-  :`<div class="ln"><span>Товары</span><span>${esc(eur(c.sum))}</span></div><div class="ln"><span>Комиссия SHI ${c.r.fee}%${c.fee===c.r.min&&c.sum*c.r.fee/100<c.r.min?', минимум':''}</span><span>${esc(eur(c.fee))}</span></div><div class="ln"><span>Обмен валюты ${c.r.fx}%</span><span>${esc(eur(c.fx))}</span></div><div class="ln t"><span>Стоимость выкупа</span><span>${esc(eur(c.std))}</span></div>`;
+const calcLines=(c,vip)=>{ const m=bCalcMode(), g=m?'Товар в магазине':'Товары', f=m?'Услуга SHI':'Комиссия SHI', x=m?'Обмен валюты':`Обмен валюты ${c.r.fx}%`, a=bAp();
+  const fa=r2(c.sum*c.r.vipA/100), fb=r2(c.sum*c.r.vipB/100);
+  return vip
+  ?`<div class="ln"><span>${g}</span><span>${esc(bm(c.sum))}</span></div><div class="ln"><span>${f} ${c.r.vipA}–${c.r.vipB}%</span><span>${esc(bm(fa))} – ${esc(bm(fb))}</span></div><div class="ln"><span>${x}</span><span>${esc(bm(c.fx))}</span></div><div class="ln t"><span>Стоимость выкупа</span><span>${a}${esc(bmSum(c.sum,fa,c.fx))} – ${esc(bmSum(c.sum,fb,c.fx))}</span></div>`
+  :`<div class="ln"><span>${g}</span><span>${esc(bm(c.sum))}</span></div><div class="ln"><span>${f}${m?'':` ${c.r.fee}%`}${c.fee===c.r.min&&c.sum*c.r.fee/100<c.r.min?', минимум':''}</span><span>${esc(bm(c.fee))}</span></div><div class="ln"><span>${x}</span><span>${esc(bm(c.fx))}</span></div><div class="ln t"><span>Стоимость выкупа</span><span>${a}${esc(bmSum(c.sum,c.fee,c.fx))}</span></div>`; };
 // Два варианта выкупа для одной суммы: обычное байерство и VIP
 function calcBlocks(sum,act){ const c=buyerCalc(sum);
   const std=`<div class="bcalc"><h4>Обычное байерство</h4>${calcLines(c,false)}<p>Стоимость и срок доставки уточнит менеджер.</p><button class="btn full" onclick="${act}('buyer')">НАПИСАТЬ МЕНЕДЖЕРУ</button></div>`;
   const vip=c.vipOk
     ?`<div class="bcalc"><h4>VIP-байерство</h4>${calcLines(c,true)}<p>Персональный менеджер, поиск редких позиций, срочные маршруты. Точный процент зависит от редкости и сложности. Срочная доставка и дополнительные услуги считаются отдельно.</p><button class="btn full line" onclick="${act}('vip')">НАПИСАТЬ VIP-МЕНЕДЖЕРУ</button></div>`
-    :`<div class="bcalc"><h4>VIP-байерство</h4><p style="margin-top:0">Доступно при стоимости товаров от ${esc(eur(c.r.vipMin))}. Сейчас в заказе ${esc(eur(c.sum))}. Если нужен персональный менеджер или срочная доставка, это можно обсудить.</p><button class="btn full line" onclick="${act}('vip')">ОБСУДИТЬ С МЕНЕДЖЕРОМ</button></div>`;
+    :`<div class="bcalc"><h4>VIP-байерство</h4><p style="margin-top:0">Доступно при стоимости товаров от ${esc(bm(c.r.vipMin))}. Сейчас в заказе ${esc(bm(c.sum))}. Если нужен персональный менеджер или срочная доставка, это можно обсудить.</p><button class="btn full line" onclick="${act}('vip')">ОБСУДИТЬ С МЕНЕДЖЕРОМ</button></div>`;
   return std+vip; }
 function vBCart(){ const rows=bRows(); if(!rows.length) return `<div class="empty">В корзине BUYER пока пусто<br><br><button class="btn line" onclick="SHI.go('#/buyer')">К витрине</button></div>`;
   const t=bTotal(), n=bCount();
   return `<div class="head-row"><b>КОРЗИНА BUYER</b><span>${n} ${plural(n)}</span></div>
-   <div>${rows.map(({c,p})=>{ const k=S.bcart.indexOf(c), ph=(p.photos||[])[0], pr=bPrice(p,c.sel), o=bOptText(p,c.sel); return `<div class="crow"><button class="cph" aria-label="Открыть товар" onclick="SHI.go(${js('#/b/'+p.id)})" ${ph?`style="background-image:url('${esc(ph)}')"`:''}></button><div class="cmid"><span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span>${o?`<span class="op">${esc(o)}</span>`:''}<span class="pr">${esc(pr==null?eur(null):eur(r2(pr*c.qty)))}</span></div><div class="cqty"><button aria-label="Меньше" onclick="SHI.bqty(${k},-1)">−</button><b>${c.qty}</b><button aria-label="Больше" onclick="SHI.bqty(${k},1)">+</button></div></div>`; }).join('')}</div>
-   <div class="csum"><span>Товары</span><b>${esc(eur(t.sum))}${t.req?' <small>+ по запросу</small>':''}</b></div>
+   <div>${rows.map(({c,p})=>{ const k=S.bcart.indexOf(c), ph=(p.photos||[])[0], pr=bPrice(p,c.sel), o=bOptText(p,c.sel); return `<div class="crow"><button class="cph" aria-label="Открыть товар" onclick="SHI.go(${js('#/b/'+p.id)})" ${ph?`style="background-image:url('${esc(ph)}')"`:''}></button><div class="cmid"><span class="br">${esc(p.brand)}</span><span class="nm">${esc(p.title)}</span>${o?`<span class="op">${esc(o)}</span>`:''}<span class="pr">${esc(pr==null?bm(null):bm(r2(pr*c.qty)))}</span></div><div class="cqty"><button aria-label="Меньше" onclick="SHI.bqty(${k},-1)">−</button><b>${c.qty}</b><button aria-label="Больше" onclick="SHI.bqty(${k},1)">+</button></div></div>`; }).join('')}</div>
+   <div class="csum"><span>Товары</span><b>${esc(bm(t.sum))}${t.req?' <small>+ по запросу</small>':''}</b></div>
    ${t.sum>0?calcBlocks(t.sum,'SHI.bsend'):`<div class="bcalc"><p style="margin-top:0">Цену этих товаров рассчитает менеджер.</p><button class="btn full" onclick="SHI.bsend('buyer')">НАПИСАТЬ МЕНЕДЖЕРУ</button></div>`}
    ${t.req&&t.sum>0?'<div class="cnote"><p>Расчёт показан без позиций «по запросу», их цену уточнит менеджер.</p></div>':''}`; }
-function bCartText(kind){ const t=bTotal(), c=buyerCalc(t.sum), rows=bRows(); const lines=rows.slice(0,12).map(({c:x,p},i)=>{ const pr=bPrice(p,x.sel), o=bOptText(p,x.sel); return `${i+1}. ${(p.brand?p.brand+' ':'')+p.title}${o?' ('+o+')':''}${x.qty>1?' × '+x.qty:''} · ${pr==null?'цена по запросу':eur(r2(pr*x.qty))}`; });
+function bCartText(kind){ const t=bTotal(), c=buyerCalc(t.sum), rows=bRows(); const lines=rows.slice(0,12).map(({c:x,p},i)=>{ const pr=bPrice(p,x.sel), o=bOptText(p,x.sel); return `${i+1}. ${(p.brand?p.brand+' ':'')+p.title}${o?' ('+o+')':''}${x.qty>1?' × '+x.qty:''} · ${pr==null?'цена по запросу':bm(r2(pr*x.qty))}`; });
   if(rows.length>12) lines.push('…и ещё '+(rows.length-12));
-  const calc=t.sum>0?(kind==='vip'?(c.vipOk?`VIP-байерство, предварительно ${eur(c.vipA)} – ${eur(c.vipB)}`:'Хочу обсудить VIP-байерство')+'':`Обычное байерство, предварительно ${eur(c.std)} (комиссия ${eur(c.fee)}, обмен ${eur(c.fx)})`):(kind==='vip'?'VIP-байерство':'Обычное байерство');
-  return ('Здравствуйте! Заказ SHI BUYER:\n'+lines.join('\n')+`\nТовары: ${eur(t.sum)}${t.req?' + позиции по запросу':''}\n${calc}. Доставку уточните, пожалуйста.`).slice(0,980); }
+  const fa=r2(c.sum*c.r.vipA/100), fb=r2(c.sum*c.r.vipB/100);
+  const calc=t.sum>0?(kind==='vip'?(c.vipOk?`VIP-байерство, предварительно ${bmSum(c.sum,fa,c.fx)} – ${bmSum(c.sum,fb,c.fx)}`:'Хочу обсудить VIP-байерство')+'':`Обычное байерство, предварительно ${bmSum(c.sum,c.fee,c.fx)} (комиссия ${bm(c.fee)}, обмен ${bm(c.fx)})`):(kind==='vip'?'VIP-байерство':'Обычное байерство');
+  return ('Здравствуйте! Заказ SHI BUYER:\n'+lines.join('\n')+`\nТовары: ${bm(t.sum)}${bRate()&&t.sum>0?' ('+eur(t.sum)+', курс '+String(bRate()).replace('.',',')+' ₽ за 1 €)':''}${t.req?' + позиции по запросу':''}\n${calc}. Доставку уточните, пожалуйста.`).slice(0,980); }
 SHI.bsend=kind=>{ const text=bCartText(kind); if(!(desk()&&inTg())) return writeDirect(text);
   noteSheet({title:kind==='vip'?'SHI BUYER VIP':'SHI BUYER',kind:'note',text,src:kind,after:()=>{ S.bcart=[]; saveBCart(); }}); };
 // Заказ своего товара: ссылка или название, детали, по желанию цена в евро и два расчёта
@@ -668,13 +694,13 @@ function vBOrder(){ const o=S.bo; const f=(k,l,ph,extra)=>`<label>${l}<input id=
    <div id="bocalc">${bOrderCalc()}</div>`; }
 const boPrice=()=>{ const v=parseFloat(String(S.bo.price).replace(',','.').replace(/[^\d.]/g,'')); return Number.isFinite(v)&&v>0&&v<1000000?r2(v):null; };
 const boQty=()=>Math.min(99,Math.max(1,Math.floor(+String(S.bo.qty).replace(/\D/g,'')||1)));
-function bOrderCalc(){ const pr=boPrice(); if(pr!=null) return `<div class="csum"><span>Товары${boQty()>1?' × '+boQty():''}</span><b>${esc(eur(r2(pr*boQty())))}</b></div>`+calcBlocks(r2(pr*boQty()),'SHI.bosend');
+function bOrderCalc(){ const pr=boPrice(); if(pr!=null) return `<div class="csum"><span>Товары${boQty()>1?' × '+boQty():''}</span><b>${esc(bm(r2(pr*boQty())))}</b></div>`+calcBlocks(r2(pr*boQty()),'SHI.bosend');
   return `<div class="bcalc"><h4>Запросить расчёт у байера</h4><p style="margin-top:0">Не знаете цену или нужен поиск? Менеджер найдёт товар и посчитает оба варианта.</p><button class="btn full" onclick="SHI.bosend('buyer')">ОБЫЧНОЕ БАЙЕРСТВО</button><button class="btn full line" onclick="SHI.bosend('vip')">VIP-БАЙЕРСТВО</button><button class="btn full line" onclick="SHI.bosend('help')">ПОМОГИТЕ ВЫБРАТЬ</button></div>`; }
 SHI.bosend=kind=>{ const o=S.bo; const w=o.what.trim(); if(!w){ const i=document.getElementById('bo_what'); if(i){ i.focus(); i.style.borderColor='#b3261e'; } return; }
   const pr=boPrice(), q=boQty(), c=pr!=null?buyerCalc(r2(pr*q)):null;
   const parts=['Здравствуйте! Хочу заказать через SHI BUYER:',w,o.shade.trim()&&'Оттенок или цвет: '+o.shade.trim(),o.size.trim()&&'Размер или объём: '+o.size.trim(),'Количество: '+q,o.when.trim()&&'Срок: '+o.when.trim(),
    pr!=null?'Примерная цена: '+eur(r2(pr*q)):'Цену не знаю, прошу рассчитать',
-   kind==='help'?'Помогите выбрать: обычное байерство или VIP':kind==='vip'?(c?(c.vipOk?`VIP-байерство, предварительно ${eur(c.vipA)} – ${eur(c.vipB)}`:'Хочу обсудить VIP-байерство'):'VIP-байерство'):(c?`Обычное байерство, предварительно ${eur(c.std)}`:'Обычное байерство')].filter(Boolean);
+   kind==='help'?'Помогите выбрать: обычное байерство или VIP':kind==='vip'?(c?(c.vipOk?`VIP-байерство, предварительно ${bmSum(c.sum,r2(c.sum*c.r.vipA/100),c.fx)} – ${bmSum(c.sum,r2(c.sum*c.r.vipB/100),c.fx)}`:'Хочу обсудить VIP-байерство'):'VIP-байерство'):(c?`Обычное байерство, предварительно ${bmSum(c.sum,c.fee,c.fx)}`:'Обычное байерство')].filter(Boolean);
   const text=parts.join('\n').slice(0,980); const src=kind==='vip'?'vip':'buyer';
   if(!(desk()&&inTg())) return writeDirect(text);
   noteSheet({title:kind==='vip'?'SHI BUYER VIP':'SHI BUYER',kind:'note',text,src,after:()=>{ S.bo={what:'',shade:'',size:'',qty:'1',when:'',price:''}; }}); };
