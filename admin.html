@@ -68,6 +68,29 @@ async function auth(body,grant){
   const j=await r.json(); if(!r.ok) throw new Error(j.error_description||j.msg||'Ошибка входа');
   session={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,email:j.user&&j.user.email}; store.set('shi_admin_session',session); return session;
 }
+// Восстановление входа (09.12): ссылка из Telegram-бота SHI ведёт сюда с ?rt=<одноразовый код>
+const RESET_FN=U?`${U}/functions/v1/shi-admin-reset`:'';
+async function verifyRecovery(rt){
+  const r=await fetch(`${U}/auth/v1/verify`,{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({type:'recovery',token_hash:rt})});
+  const j=await r.json().catch(()=>({})); if(!r.ok||!j.access_token) throw new Error('bad');
+  session={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,email:j.user&&j.user.email}; store.set('shi_admin_session',session); return session;
+}
+function viewForgot(email){
+  root.innerHTML=`<h1 style="margin:40px 0 16px">SHI · админка</h1><div class="box" style="max-width:380px">
+   <h3 style="margin:0 0 6px">Забыли пароль</h3>
+   <label>Почта, с которой входите в админку</label><input type="email" id="fe" autocomplete="username" value="${esc(email||'')}">
+   <div class="bar"><button class="btn" id="fsend">Прислать ссылку в Telegram</button><button class="btn line" id="fback">Назад</button></div>
+   <div class="hint" id="fhint">Ссылка придёт от бота SHI в Telegram владельца админки. По ней вы зададите новый пароль сами.</div></div>`;
+  document.getElementById('fback').onclick=()=>viewLogin();
+  document.getElementById('fsend').onclick=async e=>{
+    const em=document.getElementById('fe').value.trim(); if(!/^\S+@\S+\.\S+$/.test(em)){ toast('Проверьте почту'); return; }
+    e.target.disabled=true;
+    try{ const r=await fetch(RESET_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em})}); const j=await r.json().catch(()=>({}));
+      document.getElementById('fhint').textContent=j.wait?'Ссылку уже отправили недавно. Проверьте Telegram или попробуйте через пару минут.':'Если эта почта есть в админке, ссылка уже в Telegram от бота SHI. Она работает один раз и около часа.';
+    }catch(err){ toast('Не получилось, попробуйте ещё раз'); }
+    e.target.disabled=false;
+  };
+}
 async function token(){ if(!session) throw new Error('auth'); if(Date.now()>session.exp){ try{await auth({refresh_token:session.refresh},'refresh_token');}catch(e){logout();throw e;} } return session.access; }
 async function api(path,opt={}){
   const t=await token(); const r=await fetch(`${U}/rest/v1/${path}`,{...opt,headers:{apikey:K,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'return=representation',...(opt.headers||{})}});
@@ -97,9 +120,10 @@ function viewLogin(msg){
   if(!U){ root.innerHTML='<h1>SHI</h1><div class="box" style="margin-top:14px">Админка ещё не подключена к базе. Заполните config.js.</div>'; return; }
   root.innerHTML=`<h1 style="margin:40px 0 16px">SHI · админка</h1><div class="box" style="max-width:380px">
    <label>Почта</label><input type="email" id="em" autocomplete="username"><label>Пароль</label><input type="password" id="pw" autocomplete="current-password">
-   <div class="bar"><button class="btn" id="go">Войти</button></div>${msg?`<div class="hint" style="color:var(--red)">${esc(msg)}</div>`:''}</div>`;
+   <div class="bar"><button class="btn" id="go">Войти</button><button class="btn line" id="forgot">Забыли пароль?</button></div>${msg?`<div class="hint" style="color:var(--red)">${esc(msg)}</div>`:''}</div>`;
   const go=async()=>{try{await auth({email:document.getElementById('em').value.trim(),password:document.getElementById('pw').value},'password');await loadAll();viewMain();}catch(e){viewLogin(e.message);}};
   document.getElementById('go').onclick=go; document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')go();};
+  document.getElementById('forgot').onclick=()=>viewForgot(document.getElementById('em').value.trim());
 }
 async function loadAll(){
   const [p,b,pg,st]=await Promise.all([api('products?select=*&order=sort.desc,created_at.desc'),api('banners?select=*&order=section.asc,sort.asc'),api('pages?select=*'),api('settings?select=*')]);
@@ -111,13 +135,13 @@ async function changePassword(pw){
   const r=await fetch(`${U}/auth/v1/user`,{method:'PUT',headers:{apikey:K,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
   const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error_description||j.msg||j.message||'Не получилось сменить пароль'); return j;
 }
-function viewPassword(){
+function viewPassword(reset){
   root.querySelectorAll('[data-t]').forEach(b=>b.classList.remove('on'));
-  body().innerHTML=`<div class="box" style="max-width:380px"><h3 style="margin:0 0 6px">Сменить пароль</h3>
+  body().innerHTML=`<div class="box" style="max-width:380px"><h3 style="margin:0 0 6px">${reset?'Задайте новый пароль':'Сменить пароль'}</h3>
    <label>Новый пароль, не короче 8 символов</label><input type="password" id="np1" autocomplete="new-password">
    <label>Новый пароль ещё раз</label><input type="password" id="np2" autocomplete="new-password">
    <div class="bar"><button class="btn" id="npsave">Сохранить пароль</button><button class="btn line" id="npback">Назад</button></div>
-   <div class="hint">После смены входите с новым паролем. Старый перестанет работать.</div></div>`;
+   <div class="hint">${reset?'Вы вошли по ссылке из Telegram. Придумайте новый пароль, дальше входите с ним.':'После смены входите с новым паролем. Старый перестанет работать.'}</div></div>`;
   document.getElementById('npback').onclick=viewMain;
   document.getElementById('npsave').onclick=async e=>{
     const a=document.getElementById('np1').value, b=document.getElementById('np2').value;
@@ -283,7 +307,12 @@ function viewSettings(){
    try{await api('settings',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(rows)});rows.forEach(r=>data.settings[r.key]=r.value);toast('Сохранено');}catch(err){toast(err.message);}e.target.disabled=false;};
 }
 
-(async()=>{ if(session&&U){ try{await loadAll();viewMain();return;}catch(e){} } viewLogin(); })();
+(async()=>{
+  const rt=new URLSearchParams(location.search).get('rt');
+  if(rt&&U){ try{ history.replaceState(null,'',location.pathname); }catch(e){}
+    try{ await verifyRecovery(rt); await loadAll(); viewMain(); viewPassword(true); return; }
+    catch(e){ session=null; store.del('shi_admin_session'); viewLogin('Ссылка устарела или уже использована. Нажмите «Забыли пароль?» ещё раз.'); return; } }
+  if(session&&U){ try{await loadAll();viewMain();return;}catch(e){} } viewLogin(); })();
 })();
 </script>
 </body>
