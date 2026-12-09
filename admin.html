@@ -105,10 +105,34 @@ async function loadAll(){
   const [p,b,pg,st]=await Promise.all([api('products?select=*&order=sort.desc,created_at.desc'),api('banners?select=*&order=section.asc,sort.asc'),api('pages?select=*'),api('settings?select=*')]);
   data.products=p; data.banners=b; data.pages={}; pg.forEach(x=>data.pages[x.key]=x); data.settings={}; st.forEach(x=>data.settings[x.key]=x.value);
 }
+// Смена пароля самим пользователем админки (09.12): новый пароль уходит только в Supabase, нигде не сохраняется
+async function changePassword(pw){
+  const t=await token();
+  const r=await fetch(`${U}/auth/v1/user`,{method:'PUT',headers:{apikey:K,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+  const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error_description||j.msg||j.message||'Не получилось сменить пароль'); return j;
+}
+function viewPassword(){
+  root.querySelectorAll('[data-t]').forEach(b=>b.classList.remove('on'));
+  body().innerHTML=`<div class="box" style="max-width:380px"><h3 style="margin:0 0 6px">Сменить пароль</h3>
+   <label>Новый пароль, не короче 8 символов</label><input type="password" id="np1" autocomplete="new-password">
+   <label>Новый пароль ещё раз</label><input type="password" id="np2" autocomplete="new-password">
+   <div class="bar"><button class="btn" id="npsave">Сохранить пароль</button><button class="btn line" id="npback">Назад</button></div>
+   <div class="hint">После смены входите с новым паролем. Старый перестанет работать.</div></div>`;
+  document.getElementById('npback').onclick=viewMain;
+  document.getElementById('npsave').onclick=async e=>{
+    const a=document.getElementById('np1').value, b=document.getElementById('np2').value;
+    if(a.length<8){ toast('Пароль короче 8 символов'); return; }
+    if(a!==b){ toast('Пароли не совпадают'); return; }
+    e.target.disabled=true;
+    try{ await changePassword(a); document.getElementById('np1').value=''; document.getElementById('np2').value=''; toast('Пароль изменён'); viewMain(); }
+    catch(err){ toast(err.message); e.target.disabled=false; }
+  };
+}
 function viewMain(){
-  root.innerHTML=`<div class="top"><h1>SHI · админка</h1><button class="btn line" id="out">Выйти</button></div>
+  root.innerHTML=`<div class="top"><h1>SHI · админка</h1><div style="display:flex;gap:8px"><button class="btn line" id="pwd">Пароль</button><button class="btn line" id="out">Выйти</button></div></div>
    <div class="tabs">${[['products','Товары'],['banners','Баннеры и видео'],['pages','Страницы'],['buyer','SHI BUYER'],['settings','Настройки']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('')}</div><div id="body"></div>`;
   document.getElementById('out').onclick=logout;
+  document.getElementById('pwd').onclick=viewPassword;
   root.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;viewMain();});
   ({products:viewProducts,banners:viewBanners,pages:viewPages,buyer:viewBuyer,settings:viewSettings})[tab]();
 }
