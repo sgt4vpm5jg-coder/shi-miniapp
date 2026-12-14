@@ -1,8 +1,8 @@
-// TASTE BY: кабинет автора (этап 2). Мастер из 3 шагов с живым превью, профиль, подборки, находки, публикация.
+// TASTE BY: кабинет автора (этапы 2 и 3). Мастер из 3 шагов с живым превью, профиль, подборки, находки, публикация, статистика.
 TB.init({ noFooter: true });
 (() => {
   const sb = TB.sb, esc = TB.esc, $ = (s, el = document) => el.querySelector(s);
-  const S = { user: null, p: null, cols: [], items: [], tab: "items", filter: "all", step: 1, draft: null };
+  const S = { user: null, p: null, cols: [], items: [], tab: "items", filter: "all", step: 1, draft: null, stats: null, per: "d30" };
   const main = $("#main"), prevBox = $("#prevBox"), prev = $("#prev"), sheet = $("#sheet"), toastEl = $("#toast");
   const pageUrl = () => new URL("page.html?u=" + S.p.handle, location.href).href;
 
@@ -53,11 +53,13 @@ TB.init({ noFooter: true });
     if (error || !p) { main.innerHTML = `<h1>Кабинет</h1><p class="lead">Не получилось загрузить профиль. Обновите страницу.</p>`; return; }
     if (p.role !== "creator" || !p.handle) return location.replace("account.html");
     S.p = p;
-    const [c, i] = await Promise.all([
+    const [c, i, st, adm] = await Promise.all([
       sb.from("collections").select("id,title,sort").order("sort").order("created_at"),
       sb.from("items").select("id,collection_id,title,url,shop,photo_url,comment,sort").order("sort").order("created_at"),
+      sb.rpc("get_my_stats").then((r) => r, () => ({ data: null })),
+      sb.rpc("tb_is_admin").then((r) => r, () => ({ data: false })),
     ]);
-    S.cols = c.data || []; S.items = i.data || [];
+    S.cols = c.data || []; S.items = i.data || []; S.stats = (st && !st.error && st.data) || null; S.admin = adm?.data === true;
     p.onboarded ? draw() : wizard();
   }
 
@@ -226,10 +228,11 @@ TB.init({ noFooter: true });
         <div class="cab-addr"><span class="st ${p.published ? "on" : ""}">${p.published ? "Опубликована" : "Черновик"}</span><b>tasteby.ru/${esc(p.handle)}</b></div>
         <div class="cab-acts"><a class="btn sm" href="page.html?u=${esc(p.handle)}" target="_blank" rel="noopener">Открыть страницу</a>
           <button class="btn sm" data-share>Поделиться</button>
-          <button class="btn sm ${p.published ? "" : "fill"}" data-pub>${p.published ? "Скрыть страницу" : "Опубликовать"}</button></div></div>
-      <div class="cab-tabs" role="tablist">${[["items", "Находки"], ["cols", "Подборки"], ["profile", "Профиль"]].map(([k, t]) => `<button role="tab" class="${S.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>
+          <button class="btn sm ${p.published ? "" : "fill"}" data-pub>${p.published ? "Скрыть страницу" : "Опубликовать"}</button></div>
+        ${S.stats && S.stats.hidden ? `<p class="cab-warn">Страница скрыта администрацией TASTE by, по ссылке её сейчас не видно.${S.stats.hidden_reason ? " Причина: " + esc(S.stats.hidden_reason) + "." : ""} <a href="partners.html#apply">Написать нам</a></p>` : ""}</div>
+      <div class="cab-tabs" role="tablist">${[["items", "Находки"], ["cols", "Подборки"], ["stats", "Статистика"], ["profile", "Профиль"]].map(([k, t]) => `<button role="tab" class="${S.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>
       <div id="tab"></div>
-      <p class="cab-out"><a class="txt" href="help.html">Справка</a> · <button class="txt" data-logout>Выйти</button></p>`;
+      <p class="cab-out">${S.admin ? `<a class="txt" href="admin.html">Админка</a> · ` : ""}<a class="txt" href="help.html">Справка</a> · <button class="txt" data-logout>Выйти</button></p>`;
     main.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { if (S.pOrig) { Object.assign(S.p, S.pOrig); S.pOrig = null; } S.tab = b.dataset.tab; draw(); }));
     $("[data-logout]", main).onclick = TB.logout;
     // Окно «Поделиться»: ссылка, QR, куда вставить. Пока страница черновик, предупреждаем
@@ -241,7 +244,7 @@ TB.init({ noFooter: true });
       if (error) return fail(error);
       p.published = v; toast(v ? "Страница опубликована" : "Страница скрыта"); draw();
     };
-    ({ items: tabItems, cols: tabCols, profile: tabProfile })[S.tab]();
+    ({ items: tabItems, cols: tabCols, stats: tabStats, profile: tabProfile })[S.tab]();
     preview();
   }
 
@@ -253,7 +256,7 @@ TB.init({ noFooter: true });
       ${S.cols.length ? `<div class="chips2 cab-chips">${chips.map((c) => `<button class="${S.filter === c.id ? "on" : ""}" data-f="${c.id}">${esc(c.title)}</button>`).join("")}</div>` : ""}
       ${list.length ? `<ul class="rows">${list.map((i, k) => `<li data-id="${i.id}">
           <div class="th" style="${esc(TBPage.bg(i.photo_url))}"></div>
-          <div class="tx"><b>${esc(i.title)}</b><small>${esc(i.shop)}${i.collection_id ? " · " + esc(S.cols.find((c) => c.id === i.collection_id)?.title || "") : ""}</small></div>
+          <div class="tx"><b>${esc(i.title)}</b><small>${esc(i.shop)}${i.collection_id ? " · " + esc(S.cols.find((c) => c.id === i.collection_id)?.title || "") : ""}${clicksOf(i.id) ? ` · <span class="clk" title="Переходов в магазин за всё время">↗ ${clicksOf(i.id)}</span>` : ""}</small></div>
           <div class="ac"><button aria-label="Выше" data-up ${k ? "" : "disabled"}>↑</button><button aria-label="Ниже" data-down ${k < list.length - 1 ? "" : "disabled"}>↓</button><button data-edit>Изменить</button><button data-link aria-label="Ссылка на находку" title="Ссылка на находку" class="ic"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button><button class="del" data-del>Удалить</button></div></li>`).join("")}</ul>`
         : `<p class="empty">${S.items.length ? "В этой подборке пока пусто." : "Пока нет находок. Добавьте первую: ссылка, фото и пара слов от вас."}</p>`}`;
     $("[data-add]", t).onclick = () => editItem(null);
@@ -301,6 +304,38 @@ TB.init({ noFooter: true });
   }
   function closeSheet() { sheet.hidden = true; document.body.style.overflow = ""; S.draft = null; }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) { closeSheet(); preview(); } });
+
+  // ---------- Статистика (этап 3) ----------
+  const clicksOf = (id) => (S.stats?.items || []).find((x) => x.id === id)?.all || 0;
+  const fmt = (n) => Number(n || 0).toLocaleString("ru-RU");
+  const dd = (d) => new Date(d).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  function tabStats() {
+    const t = $("#tab"), st = S.stats;
+    if (!st) { t.innerHTML = `<p class="empty">Статистика не загрузилась. Обновите страницу.</p>`; return; }
+    const per = S.per, V = st.views?.[per] || 0, C = st.clicks?.[per] || 0;
+    const days = st.days || [];
+    const mx = Math.max(1, ...days.map((d) => Math.max(d.v, d.c)));
+    const h = (n) => (n ? Math.max(4, Math.round((n / mx) * 100)) : 0);
+    const src = (st.src || []).map((x) => ({ s: x.s, n: x[per] || 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+    const sTot = src.reduce((a, x) => a + x.n, 0) || 1;
+    const items = (st.items || []).map((x) => ({ n: x[per] || 0, it: S.items.find((i) => i.id === x.id) })).filter((x) => x.n && x.it).sort((a, b) => b.n - a.n).slice(0, 10);
+    t.innerHTML = `
+      <div class="chips2 st-per">${[["d7", "7 дней"], ["d30", "30 дней"], ["all", "Всё время"]].map(([k, l]) => `<button class="${per === k ? "on" : ""}" data-per="${k}">${l}</button>`).join("")}</div>
+      <div class="st-tiles">
+        <div><b>${fmt(V)}</b><span>просмотров страницы</span></div>
+        <div><b>${fmt(C)}</b><span>переходов в магазины</span></div>
+        <div><b>${V ? Math.round((C / V) * 100) + "%" : "—"}</b><span>доля переходов</span></div>
+      </div>
+      <h3 class="st-h">Последние 14 дней</h3>
+      <div class="st-chart" role="img" aria-label="Просмотры и переходы по дням">${days.map((d) => `<div class="st-day" title="${esc(dd(d.d))}: просмотров ${d.v}, переходов ${d.c}"><div class="bars"><i class="v" style="height:${h(d.v)}%"></i><i class="c" style="height:${h(d.c)}%"></i></div><small>${Number(String(d.d).slice(8, 10))}</small></div>`).join("")}</div>
+      <p class="st-leg"><span class="v"></span>просмотры<span class="c"></span>переходы</p>
+      <h3 class="st-h">Откуда приходят</h3>
+      ${src.length ? `<ul class="st-src">${src.map((x) => `<li><span>${esc(TBStat.SRC[x.s] || x.s)}</span><b>${fmt(x.n)}</b><i style="width:${Math.round((x.n / sTot) * 100)}%"></i></li>`).join("")}</ul>` : `<p class="hint">За этот период просмотров пока нет.</p>`}
+      <h3 class="st-h">Находки, по которым переходят</h3>
+      ${items.length ? `<ul class="rows st-items">${items.map((x) => `<li><div class="th" style="${esc(TBPage.bg(x.it.photo_url))}"></div><div class="tx"><b>${esc(x.it.title)}</b><small>${esc(x.it.shop)}</small></div><div class="st-n">${fmt(x.n)}</div></li>`).join("")}</ul>` : `<p class="hint">За этот период переходов в магазины пока нет.</p>`}
+      <p class="hint st-note">Один человек считается один раз в день. Ваши собственные заходы не считаются. ${st.since ? "Считаем с " + esc(dd(st.since)) + "." : "Цифры появятся, как только на страницу зайдут по ссылке."}</p>`;
+    t.querySelectorAll("[data-per]").forEach((b) => (b.onclick = () => { S.per = b.dataset.per; draw(); }));
+  }
 
   function tabCols() {
     const t = $("#tab");
