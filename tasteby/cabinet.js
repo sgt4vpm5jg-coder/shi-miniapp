@@ -225,14 +225,15 @@ TB.init({ noFooter: true });
       <div class="cab-head"><h1>Кабинет</h1>
         <div class="cab-addr"><span class="st ${p.published ? "on" : ""}">${p.published ? "Опубликована" : "Черновик"}</span><b>tasteby.ru/${esc(p.handle)}</b></div>
         <div class="cab-acts"><a class="btn sm" href="page.html?u=${esc(p.handle)}" target="_blank" rel="noopener">Открыть страницу</a>
-          <button class="btn sm" data-copy>Скопировать ссылку</button>
+          <button class="btn sm" data-share>Поделиться</button>
           <button class="btn sm ${p.published ? "" : "fill"}" data-pub>${p.published ? "Скрыть страницу" : "Опубликовать"}</button></div></div>
       <div class="cab-tabs" role="tablist">${[["items", "Находки"], ["cols", "Подборки"], ["profile", "Профиль"]].map(([k, t]) => `<button role="tab" class="${S.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>
       <div id="tab"></div>
-      <p class="cab-out"><button class="txt" data-logout>Выйти</button></p>`;
+      <p class="cab-out"><a class="txt" href="help.html">Справка</a> · <button class="txt" data-logout>Выйти</button></p>`;
     main.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { if (S.pOrig) { Object.assign(S.p, S.pOrig); S.pOrig = null; } S.tab = b.dataset.tab; draw(); }));
     $("[data-logout]", main).onclick = TB.logout;
-    $("[data-copy]", main).onclick = async (e) => { try { await navigator.clipboard.writeText(pageUrl()); toast("Ссылка скопирована"); } catch { toast("Не получилось скопировать", true); } };
+    // Окно «Поделиться»: ссылка, QR, куда вставить. Пока страница черновик, предупреждаем
+    $("[data-share]", main).onclick = () => TBShare.open({ kind: "page", url: pageUrl(), name: p.name, handle: p.handle, draft: !p.published });
     $("[data-pub]", main).onclick = async () => {
       const v = !p.published;
       if (v && !S.items.length) return toast("Сначала добавьте хотя бы одну находку", true);
@@ -253,13 +254,14 @@ TB.init({ noFooter: true });
       ${list.length ? `<ul class="rows">${list.map((i, k) => `<li data-id="${i.id}">
           <div class="th" style="${esc(TBPage.bg(i.photo_url))}"></div>
           <div class="tx"><b>${esc(i.title)}</b><small>${esc(i.shop)}${i.collection_id ? " · " + esc(S.cols.find((c) => c.id === i.collection_id)?.title || "") : ""}</small></div>
-          <div class="ac"><button aria-label="Выше" data-up ${k ? "" : "disabled"}>↑</button><button aria-label="Ниже" data-down ${k < list.length - 1 ? "" : "disabled"}>↓</button><button data-edit>Изменить</button><button class="del" data-del>Удалить</button></div></li>`).join("")}</ul>`
+          <div class="ac"><button aria-label="Выше" data-up ${k ? "" : "disabled"}>↑</button><button aria-label="Ниже" data-down ${k < list.length - 1 ? "" : "disabled"}>↓</button><button data-edit>Изменить</button><button data-link aria-label="Ссылка на находку" title="Ссылка на находку" class="ic"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button><button class="del" data-del>Удалить</button></div></li>`).join("")}</ul>`
         : `<p class="empty">${S.items.length ? "В этой подборке пока пусто." : "Пока нет находок. Добавьте первую: ссылка, фото и пара слов от вас."}</p>`}`;
     $("[data-add]", t).onclick = () => editItem(null);
     t.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { S.filter = b.dataset.f; draw(); }));
     t.querySelectorAll(".rows li").forEach((li) => {
       const id = li.dataset.id, idx = list.findIndex((i) => i.id === id);
       $("[data-edit]", li).onclick = () => editItem(id);
+      $("[data-link]", li).onclick = () => { const it = S.items.find((i) => i.id === id); TBShare.open({ kind: "item", url: TBShare.itemUrl(pageUrl(), id), title: it ? it.title : "", handle: S.p.handle, draft: !S.p.published }); };
       $("[data-up]", li).onclick = () => move(S.items, "items", list[idx], list[idx - 1]);
       $("[data-down]", li).onclick = () => move(S.items, "items", list[idx], list[idx + 1]);
       const del = $("[data-del]", li);

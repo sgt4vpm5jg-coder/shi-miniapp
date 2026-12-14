@@ -461,3 +461,54 @@ button.txt{background:none;border:0;padding:0;color:var(--ink);text-decoration:u
 .chips2.d-cols button{text-transform:uppercase;font-size:12px;letter-spacing:.05em;padding:9px 16px}
 .chips2.wrap{flex-wrap:wrap;overflow:visible}
 .chips2 button.more{border-style:dashed;color:var(--muted)}
+
+/* 14.12: пакет как у Linktree. Окно «Поделиться» (ссылка, QR, куда вставить), ссылка на одну находку, справка */
+a.txt{color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.shr{position:fixed;inset:0;z-index:80}
+.shr[hidden]{display:none}
+.shr .shade{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.shr-b{position:absolute;left:0;right:0;bottom:0;max-height:92vh;overflow-y:auto;background:#fff;border-radius:16px 16px 0 0;padding:22px 20px calc(24px + env(safe-area-inset-bottom))}
+.shr-b h2{font:italic 400 28px/1.15 var(--serif);margin:0 40px 4px 0}
+.shr-b .x{position:absolute;top:12px;right:14px;width:36px;height:36px;border:0;background:none;font-size:28px;line-height:1;cursor:pointer;color:var(--ink)}
+.shr-sub{color:var(--muted);font-size:14px;margin:0 0 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shr-warn{background:#FFF6E5;border:1px solid #F0D9A8;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45;margin:0 0 14px;color:#4a3a12}
+.shr-link{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px;margin-bottom:16px}
+.shr-link input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:14px;background:transparent;color:var(--ink);text-overflow:ellipsis}
+.shr-link .btn{flex:none}
+.shr-qr{display:flex;gap:16px;align-items:center;margin-bottom:16px}
+.shr-qr svg{flex:0 0 116px;width:116px;height:116px;border:1px solid var(--line);border-radius:8px;display:block}
+.shr-qr b{display:block;font-size:15px;margin-bottom:4px}
+.shr-qr p{font-size:13px;color:var(--muted);line-height:1.45;margin:0 0 10px}
+.shr-tips{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.shr-tips b{display:block;font-size:15px;margin-bottom:10px}
+.shr-tips ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+.shr-tips li{font-size:14px;line-height:1.45;color:#333}
+.shr-tips li span{display:block;font-weight:600;color:var(--ink)}
+.shr-help{margin:16px 0 0;font-size:14px}
+.shr-help a{text-decoration:underline;text-underline-offset:3px}
+@media (min-width:721px){ .shr-b{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:min(520px,94vw);border-radius:12px} }
+.d-it .acts{display:flex;gap:6px;align-items:center}
+.d-it .sh{flex:none;width:32px;height:32px;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.d-it .sh svg{width:15px;height:15px}
+.d-it .sh.pv{border-color:var(--ink)}
+.d-it{scroll-margin:90px}
+.d-it.hl{outline:2px solid var(--ink);outline-offset:6px;border-radius:6px}
+/* Справка */
+.help-wrap{max-width:760px}
+.help-toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px}
+.help-toc a{border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px}
+.help-art{border-top:1px solid var(--line);padding:6px 0}
+.help-art:last-of-type{border-bottom:1px solid var(--line)}
+.help-art summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;font:400 24px/1.2 var(--serif)}
+.help-art summary::-webkit-details-marker{display:none}
+.help-art summary::after{content:"+";font:300 28px/1 var(--sans);color:var(--muted)}
+.help-art[open] summary::after{content:"−"}
+.help-art .hb{padding:0 0 18px;color:#333;font-size:15px;line-height:1.6}
+.help-art ol,.help-art ul{margin:0 0 12px 20px;padding:0}
+.help-art li{margin:4px 0}
+.help-art p{margin:0 0 10px}
+.help-more{margin-top:32px;color:var(--muted);font-size:15px}
+.help-more a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.m-contact+.m-contact{margin-left:18px}
+.rows .ac button.ic{display:inline-flex;align-items:center;justify-content:center;padding:0;width:30px}
+.help-art{scroll-margin-top:80px}

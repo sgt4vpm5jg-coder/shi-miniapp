@@ -72,6 +72,7 @@ const TB = (() => {
         <a class="btn fill big" href="partners.html#apply">Связаться с нами</a></div></details>
       <details><summary>О TASTE by</summary><div class="m-b">
         <p>Ваша личная страница с рекомендациями. Здесь можно собрать любимые средства, вещи и находки, которыми хочется поделиться, а ещё — посмотреть, что выбирают люди, чей вкус вам близок.</p></div></details>
+      <a class="m-contact" href="help.html">Справка</a>
       <a class="m-contact" href="partners.html#apply">Связаться с нами</a>
     </aside>`;
     document.body.appendChild(m);
@@ -88,7 +89,7 @@ const TB = (() => {
       <div>${LOGO}<p style="color:var(--muted);margin-top:14px;max-width:30ch">Рекомендации людей, чьему вкусу вы доверяете.</p></div>
       <div><h6>Покупателям</h6><a href="./#examples">Примеры страниц</a><a href="demo.html">Демо</a><a href="signup.html?role=shopper">Создать аккаунт</a></div>
       <div><h6>Партнёрам</h6><a href="partners.html#authors">Авторам</a><a href="partners.html#brands">Брендам</a><a href="partners.html#apply">Заявка</a></div>
-      <div><h6>Общее</h6><a href="./#how">Как работает TASTE by</a><a href="privacy.html">Политика конфиденциальности</a><a href="login.html">Войти</a></div>
+      <div><h6>Общее</h6><a href="./#how">Как работает TASTE by</a><a href="help.html">Справка</a><a href="privacy.html">Политика конфиденциальности</a><a href="login.html">Войти</a></div>
       <div class="fine"><span>© ${new Date().getFullYear()} TASTE BY</span><span>Закрытый тест. Сайт не индексируется.</span></div></div>`;
     document.body.appendChild(f);
   }
